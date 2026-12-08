@@ -2,12 +2,7 @@ local animation = require('animations/player_ship')
 local options = require 'options'
 local input = require 'input'
 
-local Player = {
-    movingUp = false,
-    movingDown = false,
-    movingLeft = false,
-    movingRight = false
-}
+local Player = {}
 Player.__index = Player
 
 function Player:new(world, x, y)
@@ -39,10 +34,11 @@ function Player:new(world, x, y)
     obj.charging = false
     obj.charge_timer = 0
     obj.charge_ready = false
+    obj.charge_vibration_timer = 0
+    obj.charge_vibration_delay = 0.5
 
     -- Configurar callbacks de input
     obj:setup_input_callbacks()
-    obj:setup_movement_release_callbacks()
 
     return obj
 end
@@ -87,48 +83,10 @@ function Player:shoot(isCharged)
     table.insert(self.projectiles, projectile)
 end
 
-function Player:isMovingUp()
-    return love.keyboard.isDown('up') or love.keyboard.isDown('w') or self.movingUp
-end
-
-function Player:isMovingDown()
-    return love.keyboard.isDown('down') or love.keyboard.isDown('s') or self.movingDown
-end
-
-function Player:isMovingLeft()
-    return love.keyboard.isDown('left') or love.keyboard.isDown('a') or self.movingLeft
-end
-
-function Player:isMovingRight()
-    return love.keyboard.isDown('right') or love.keyboard.isDown('d') or self.movingRight
-end
-
 function Player:update(dt)
-    local vx, vy = 0, 0
+    local move_x, move_y = input:get_move_vector()
 
-    -- Controle digital (teclado + direcional digital do gamepad)
-    if self:isMovingUp() then vy = -self.speed end
-    if self:isMovingDown() then vy = self.speed end
-    if self:isMovingLeft() then vx = -self.speed end
-    if self:isMovingRight() then vx = self.speed end
-
-    -- Controle analógico (direcional analógico esquerdo do gamepad)
-    local gamepad = love.joystick.getJoysticks()[1] -- Primeiro gamepad conectado
-    if gamepad then
-        local left_x = gamepad:getAxis(1) -- Eixo X do direcional esquerdo
-        local left_y = gamepad:getAxis(2) -- Eixo Y do direcional esquerdo
-
-        -- Aplicar deadzone para evitar movimento involuntário
-        local deadzone = 0.2
-        if math.abs(left_x) > deadzone then
-            vx = left_x * self.speed
-        end
-        if math.abs(left_y) > deadzone then
-            vy = left_y * self.speed
-        end
-    end
-
-    self.collider:setLinearVelocity(vx, vy)
+    self.collider:setLinearVelocity(move_x * self.speed, move_y * self.speed)
 
     local px, py = self.collider:getPosition()
     if px < 15 then self.collider:setX(15)
@@ -162,8 +120,24 @@ function Player:updateCharging(dt)
     -- Controle de carregamento do tiro
     if self.charging then
         self.charge_timer = self.charge_timer + dt
+        self.charge_vibration_delay = self.charge_vibration_delay - dt
+
+        if self.charge_timer >= 0.5 then
+            self.charge_vibration_timer = self.charge_vibration_timer - dt
+            if self.charge_vibration_timer <= 0 then
+                input:vibrate(0.15, 0.5, 0.5)
+                self.charge_vibration_timer = 0.15
+            end
+        end
+
         if self.charge_timer >= 3 then
-            self.charge_ready = true
+            self:shoot(true)
+            input:stop_vibration()
+            self.charging = false
+            self.charge_timer = 0
+            self.charge_ready = false
+            self.charge_vibration_timer = 0
+            self.charge_vibration_delay = 0.5
         end
     end
 end
@@ -171,22 +145,9 @@ end
 function Player:updateRepeller(dt, px, py)
     local new_angle = self.repeller_orbital_angle -- Manter a posição atual por padrão
 
-    -- Tentar usar o direcional analógico direito primeiro
-    local gamepad = love.joystick.getJoysticks()[1]
-    if gamepad then
-        local right_x = gamepad:getAxis(3) -- Eixo X do direcional direito
-        local right_y = gamepad:getAxis(4) -- Eixo Y do direcional direito
-
-        -- Aplicar deadzone para evitar movimento involuntário
-        local deadzone = 0.2
-        if math.abs(right_x) > deadzone or math.abs(right_y) > deadzone then
-            new_angle = math.atan2(right_y, right_x)
-        end
-        -- Se não há input do gamepad, manter a posição atual (não usar mouse)
-    else
-        -- Se não há gamepad, usar o mouse
-        local mx, my = love.mouse.getPosition()
-        new_angle = math.atan2(my - py, mx - px)
+    local aim_x, aim_y = input:get_aim_vector(px, py)
+    if aim_x then
+        new_angle = math.atan2(aim_y, aim_x)
     end
 
     -- Detectar movimento do ângulo
@@ -285,14 +246,14 @@ function Player:fireDown()
 end
 
 function Player:fireUp()
-    if self.charge_ready then
-        self:shoot(true)
-    else
+    if self.charging then
         self:shoot(false)
     end
+    input:stop_vibration()
     self.charging = false
     self.charge_timer = 0
     self.charge_ready = false
+    self.charge_vibration_timer = 0
 end
 
 -- Configurar callbacks de input centralizado
@@ -304,68 +265,6 @@ function Player:setup_input_callbacks()
 
     input:set_callback('fire_end', function()
         self:fireUp()
-    end)
-
-    -- Callbacks de controle do repeller (direcional)
-    input:set_callback('repeller_up', function()
-        self.repeller_orbital_angle = -math.pi/2
-        self.repeller_visible = true
-        self.repeller_timer = 2
-    end)
-
-    input:set_callback('repeller_down', function()
-        self.repeller_orbital_angle = math.pi/2
-        self.repeller_visible = true
-        self.repeller_timer = 2
-    end)
-
-    input:set_callback('repeller_left', function()
-        self.repeller_orbital_angle = math.pi
-        self.repeller_visible = true
-        self.repeller_timer = 2
-    end)
-
-    input:set_callback('repeller_right', function()
-        self.repeller_orbital_angle = 0
-        self.repeller_visible = true
-        self.repeller_timer = 2
-    end)
-
-    -- Callbacks de movimento (usar sistema centralizado)
-    input:set_callback('move_up', function()
-        self.movingUp = true
-    end)
-
-    input:set_callback('move_down', function()
-        self.movingDown = true
-    end)
-
-    input:set_callback('move_left', function()
-        self.movingLeft = true
-    end)
-
-    input:set_callback('move_right', function()
-        self.movingRight = true
-    end)
-end
-
--- Função para configurar callbacks de movimento quando teclas são soltas
-function Player:setup_movement_release_callbacks()
-    -- Callbacks para parar movimento quando teclas são soltas
-    input:set_callback('move_up_release', function()
-        self.movingUp = false
-    end)
-
-    input:set_callback('move_down_release', function()
-        self.movingDown = false
-    end)
-
-    input:set_callback('move_left_release', function()
-        self.movingLeft = false
-    end)
-
-    input:set_callback('move_right_release', function()
-        self.movingRight = false
     end)
 end
 

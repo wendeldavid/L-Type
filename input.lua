@@ -1,3 +1,247 @@
+-- Garante BUILD_TYPE e BUILD_TYPES declarados antes de escolher o perfil
+require('build_type')
+
+local MOVE_DEADZONE = 0.2
+local NAVIGATE_DEADZONE = 0.3
+local NAVIGATE_THRESHOLD = 0.5 -- Threshold para considerar movimento significativo
+
+local KEYBOARD = {
+    up = {'up', 'w'},
+    down = {'down', 's'},
+    left = {'left', 'a'},
+    right = {'right', 'd'},
+    confirm = {'return', 'kpenter', 'space'},
+    cancel = {'escape'},
+    pause = {'p'},
+    quit = {'q'},
+    fire = {'space'}
+}
+
+-- pc e steamdeck usam a API de gamepad: a numeração crua de botões e eixos muda conforme OS e driver
+local GAMEPAD = {
+    kind = 'gamepad',
+    move = {'leftx', 'lefty'},
+    aim = {'rightx', 'righty'},
+    buttons = {
+        up = {'dpup'},
+        down = {'dpdown'},
+        left = {'dpleft'},
+        right = {'dpright'},
+        confirm = {'a'},
+        cancel = {'back'},
+        pause = {'start'},
+        fire = {'a', 'b', 'x', 'y', 'rightshoulder'}
+    }
+}
+
+-- Um perfil por tipo de build. Eventos de fontes que o perfil não declara são ignorados.
+local PROFILES = {
+    [BUILD_TYPES.PC] = {
+        keyboard = KEYBOARD,
+        mouse = {
+            fire = {1} -- botão esquerdo
+        },
+        mouse_aim = true,
+        pad = GAMEPAD,
+        labels = {
+            move = 'Setas/WASD',
+            fire = 'Espaço/Clique esquerdo',
+            aim = 'Mouse',
+            pause = 'P',
+            cancel = 'ESC',
+            confirm = 'ENTER'
+        }
+    },
+
+    [BUILD_TYPES.STEAMDECK] = {
+        pad = GAMEPAD,
+        labels = {
+            move = 'Direcional ou Analógico esquerdo',
+            fire = 'A/B/X/Y/R1',
+            aim = 'Analógico direito',
+            pause = 'START',
+            cancel = 'SELECT',
+            confirm = 'A'
+        }
+    },
+
+    -- Referência: R36S (B=1, A=2, X=3, Y=4, L1=5, R1=6, L2=7, R2=8, direcional 9-12, Select=13, Start=14)
+    [BUILD_TYPES.PORTABLE] = {
+        pad = {
+            kind = 'joystick',
+            use_hat = true,
+            move = {1, 2},
+            aim = {3, 4},
+            buttons = {
+                up = {9},
+                down = {10},
+                left = {11},
+                right = {12},
+                confirm = {1, 2},
+                cancel = {13},
+                pause = {14},
+                fire = {1, 2, 3, 4, 6, 8}
+            }
+        },
+        labels = {
+            move = 'Direcional ou Analógico esquerdo',
+            fire = 'Y/R2',
+            aim = 'Analógico direito',
+            pause = 'START',
+            cancel = 'SELECT',
+            confirm = 'A'
+        }
+    },
+
+    -- Numeração do love-nx (ver joycon.jpg): A=1, B=2, X=3, Y=4, R=8, ZR=10, +=11, -=12, direcional 13-16
+    [BUILD_TYPES.SWITCH] = {
+        pad = {
+            kind = 'joystick',
+            use_hat = true,
+            move = {1, 2},
+            aim = {3, 4},
+            buttons = {
+                up = {14},
+                down = {16},
+                left = {13},
+                right = {15},
+                confirm = {1},
+                cancel = {12},
+                pause = {11},
+                fire = {1, 2, 3, 4, 8, 10}
+            }
+        },
+        labels = {
+            move = 'Direcional ou Analógico esquerdo',
+            fire = 'Y/ZR',
+            aim = 'Analógico direito',
+            pause = '+',
+            cancel = '-',
+            confirm = 'A'
+        }
+    }
+}
+
+local profile = assert(PROFILES[BUILD_TYPE], 'BUILD_TYPE sem perfil de input: ' .. tostring(BUILD_TYPE))
+
+-- Ordem fixa: quando o mesmo botão serve a mais de um controle (ex.: confirmar e atirar),
+-- executa o primeiro que tiver callback registrado pelo estado atual.
+local PRESS_ACTIONS = {
+    {control = 'up', action = 'navigate_up', navigates = true},
+    {control = 'down', action = 'navigate_down', navigates = true},
+    {control = 'left', action = 'navigate_left', navigates = true},
+    {control = 'right', action = 'navigate_right', navigates = true},
+    {control = 'confirm', action = 'confirm'},
+    {control = 'cancel', action = 'cancel'},
+    {control = 'pause', action = 'pause'},
+    {control = 'quit', action = 'quit'},
+    {control = 'fire', action = 'fire_start'}
+}
+
+local RELEASE_ACTIONS = {
+    {control = 'fire', action = 'fire_end'}
+}
+
+local HAT_DIRECTIONS = {
+    up = {u = true, lu = true, ru = true},
+    down = {d = true, ld = true, rd = true},
+    left = {l = true, lu = true, ld = true},
+    right = {r = true, ru = true, rd = true}
+}
+
+local CONTROL_HINTS = {
+    {label = 'move', action = 'Mover a nave'},
+    {label = 'fire', action = 'Atirar'},
+    {label = 'aim', action = 'Direção do escudo defletor'},
+    {label = 'pause', action = 'Pausar o jogo'},
+    {label = 'cancel', action = 'Voltar ao menu/Sair'},
+    {label = 'confirm', action = 'Selecionar no menu'}
+}
+
+local function build_control_hints()
+    local hints = {}
+    for _, hint in ipairs(CONTROL_HINTS) do
+        local key = profile.labels[hint.label]
+        if key then
+            table.insert(hints, {key = key, action = hint.action})
+        end
+    end
+    return hints
+end
+
+local control_hints = build_control_hints()
+
+local function contains(values, value)
+    if not values then return false end
+    for _, candidate in ipairs(values) do
+        if candidate == value then
+            return true
+        end
+    end
+    return false
+end
+
+-- Bindings do controle do perfil, apenas se o evento veio da API que o perfil usa
+local function pad_bindings(kind)
+    local pad = profile.pad
+    if pad and pad.kind == kind then
+        return pad.buttons
+    end
+    return nil
+end
+
+-- Primeiro controle conectado que o perfil consegue ler
+local function get_pad()
+    local pad = profile.pad
+    if not pad then return nil end
+
+    for _, joystick in ipairs(love.joystick.getJoysticks()) do
+        if pad.kind ~= 'gamepad' or joystick:isGamepad() then
+            return joystick
+        end
+    end
+    return nil
+end
+
+local function read_axes(joystick, axes)
+    if profile.pad.kind == 'gamepad' then
+        return joystick:getGamepadAxis(axes[1]), joystick:getGamepadAxis(axes[2])
+    end
+    return joystick:getAxis(axes[1]), joystick:getAxis(axes[2])
+end
+
+local function is_control_down(joystick, control)
+    local keys = profile.keyboard and profile.keyboard[control]
+    if keys then
+        for _, key in ipairs(keys) do
+            if love.keyboard.isDown(key) then
+                return true
+            end
+        end
+    end
+
+    if not joystick then return false end
+
+    local pad = profile.pad
+    local buttons = pad.buttons[control]
+    if buttons then
+        for _, button in ipairs(buttons) do
+            if pad.kind == 'gamepad' then
+                if joystick:isGamepadDown(button) then return true end
+            elseif joystick:isDown(button) then
+                return true
+            end
+        end
+    end
+
+    local hat_values = HAT_DIRECTIONS[control]
+    if pad.use_hat and hat_values and joystick:getHatCount() > 0 then
+        return hat_values[joystick:getHat(1)] == true
+    end
+
+    return false
+end
+
 local input = {
     direction = 'idle',
     fire = false,
@@ -16,20 +260,8 @@ local input = {
         quit = nil,
 
         -- Controles de jogo
-        move_up = nil,
-        move_down = nil,
-        move_left = nil,
-        move_right = nil,
-        move_up_release = nil,
-        move_down_release = nil,
-        move_left_release = nil,
-        move_right_release = nil,
         fire_start = nil,
-        fire_end = nil,
-        repeller_up = nil,
-        repeller_down = nil,
-        repeller_left = nil,
-        repeller_right = nil
+        fire_end = nil
     },
 
     -- Controle do direcional analógico
@@ -38,131 +270,12 @@ local input = {
     analog_cooldown_duration = 0.2 -- 200ms entre movimentos
 }
 
--- Mapeamento de teclas para ações
-local key_mappings = {
-    -- Navegação de menu
-    navigate_up = {'up', 'w'},
-    navigate_down = {'down', 's'},
-    navigate_left = {'left', 'a'},
-    navigate_right = {'right', 'd'},
-
-    -- Ações de menu
-    confirm = {'return', 'kpenter', 'space'},
-    cancel = {'escape'},
-    pause = {'p'},
-    quit = {'q'},
-
-    -- Controles de jogo - movimento
-    move_up = {'up', 'w'},
-    move_down = {'down', 's'},
-    move_left = {'left', 'a'},
-    move_right = {'right', 'd'},
-
-    -- Controles de jogo - movimento release
-    move_up_release = {'up', 'w'},
-    move_down_release = {'down', 's'},
-    move_left_release = {'left', 'a'},
-    move_right_release = {'right', 'd'},
-
-    -- Controles de jogo - tiro
-    fire_start = {'b', 'y'},
-    fire_end = {'b', 'y'},
-
-    -- Controles de jogo - repeller (teclas numéricas)
-    repeller_up = {'8'},
-    repeller_down = {'2'},
-    repeller_left = {'4'},
-    repeller_right = {'6'}
-}
-
--- Mapeamento de botões de gamepad para ações
-local gamepad_mappings = {
-    -- Navegação de menu
-    navigate_up = {'dpup'},
-    navigate_down = {'dpdown'},
-    navigate_left = {'dpleft'},
-    navigate_right = {'dpright'},
-
-    -- Ações de menu
-    confirm = {'a', 'start'},
-    cancel = {'back', 'select'},
-    pause = {'start'},
-    quit = {'back'},
-
-    -- Controles de jogo - movimento
-    move_up = {'dpup'},
-    move_down = {'dpdown'},
-    move_left = {'dpleft'},
-    move_right = {'dpright'},
-
-    -- Controles de jogo - movimento release
-    move_up_release = {'dpup'},
-    move_down_release = {'dpdown'},
-    move_left_release = {'dpleft'},
-    move_right_release = {'dpright'},
-
-    -- Controles de jogo - tiro
-    fire_start = {'x', 'y'},
-    fire_end = {'x', 'y'},
-
-    -- Controles de jogo - repeller (botões do gamepad)
-    -- repeller_up = {'y'},
-    -- repeller_down = {'a'},
-    -- repeller_left = {'x'},
-    -- repeller_right = {'b'}
-}
-
--- Mapeamento de botões de joystick para ações
-local joystick_mappings = {
-    -- Navegação de menu (botões numéricos comuns)
-    navigate_up = {'1', '2', '3', '4', '5', '6', '7', '8'},
-    navigate_down = {'1', '2', '3', '4', '5', '6', '7', '8'},
-    navigate_left = {'1', '2', '3', '4', '5', '6', '7', '8'},
-    navigate_right = {'1', '2', '3', '4', '5', '6', '7', '8'},
-
-    -- Ações de menu
-    confirm = {'1', '2'},
-    cancel = {'3', '4'},
-    pause = {'5', '6'},
-    quit = {'7', '8'},
-
-    -- Controles de jogo - movimento
-    move_up = {'1', '2', '3', '4', '5', '6', '7', '8'},
-    move_down = {'1', '2', '3', '4', '5', '6', '7', '8'},
-    move_left = {'1', '2', '3', '4', '5', '6', '7', '8'},
-    move_right = {'1', '2', '3', '4', '5', '6', '7', '8'},
-
-    -- Controles de jogo - movimento release
-    move_up_release = {'1', '2', '3', '4', '5', '6', '7', '8'},
-    move_down_release = {'1', '2', '3', '4', '5', '6', '7', '8'},
-    move_left_release = {'1', '2', '3', '4', '5', '6', '7', '8'},
-    move_right_release = {'1', '2', '3', '4', '5', '6', '7', '8'},
-
-    -- Controles de jogo - tiro
-    fire_start = {'1', '2'},
-    fire_end = {'1', '2'},
-
-    -- Controles de jogo - repeller
-    repeller_up = {'1', '2'},
-    repeller_down = {'3', '4'},
-    repeller_left = {'5', '6'},
-    repeller_right = {'7', '8'}
-}
-
 -- Função para verificar movimento do direcional analógico esquerdo
-function input:check_analog_stick()
-    local gamepad = love.joystick.getJoysticks()[1] -- Primeiro gamepad conectado
-    if not gamepad then return end
-
-    local left_x = gamepad:getAxis(1) -- Eixo X do direcional esquerdo
-    local left_y = gamepad:getAxis(2) -- Eixo Y do direcional esquerdo
-
-    -- Aplicar deadzone para evitar movimento involuntário
-    local deadzone = 0.3
-    local threshold = 0.5 -- Threshold para considerar movimento significativo
+function input:check_analog_stick(joystick)
+    local left_x, left_y = read_axes(joystick, profile.pad.move)
 
     -- Verificar se há movimento significativo
-    local has_movement = math.abs(left_x) > deadzone or math.abs(left_y) > deadzone
+    local has_movement = math.abs(left_x) > NAVIGATE_DEADZONE or math.abs(left_y) > NAVIGATE_DEADZONE
 
     -- Se não há movimento, resetar o estado
     if not has_movement then
@@ -177,14 +290,14 @@ function input:check_analog_stick()
     end
 
     -- Verificar movimento vertical (navegação up/down)
-    if math.abs(left_y) > deadzone then
-        if left_y < -threshold and self.analog_last_state.y >= -threshold then
+    if math.abs(left_y) > NAVIGATE_DEADZONE then
+        if left_y < -NAVIGATE_THRESHOLD and self.analog_last_state.y >= -NAVIGATE_THRESHOLD then
             -- Movimento para cima (transição de não-cima para cima)
             if self.callbacks.navigate_up then
                 self:execute_callback('navigate_up')
                 self.analog_cooldown = self.analog_cooldown_duration
             end
-        elseif left_y > threshold and self.analog_last_state.y <= threshold then
+        elseif left_y > NAVIGATE_THRESHOLD and self.analog_last_state.y <= NAVIGATE_THRESHOLD then
             -- Movimento para baixo (transição de não-baixo para baixo)
             if self.callbacks.navigate_down then
                 self:execute_callback('navigate_down')
@@ -194,14 +307,14 @@ function input:check_analog_stick()
     end
 
     -- Verificar movimento horizontal (navegação left/right)
-    if math.abs(left_x) > deadzone then
-        if left_x < -threshold and self.analog_last_state.x >= -threshold then
+    if math.abs(left_x) > NAVIGATE_DEADZONE then
+        if left_x < -NAVIGATE_THRESHOLD and self.analog_last_state.x >= -NAVIGATE_THRESHOLD then
             -- Movimento para esquerda (transição de não-esquerda para esquerda)
             if self.callbacks.navigate_left then
                 self:execute_callback('navigate_left')
                 self.analog_cooldown = self.analog_cooldown_duration
             end
-        elseif left_x > threshold and self.analog_last_state.x <= threshold then
+        elseif left_x > NAVIGATE_THRESHOLD and self.analog_last_state.x <= NAVIGATE_THRESHOLD then
             -- Movimento para direita (transição de não-direita para direita)
             if self.callbacks.navigate_right then
                 self:execute_callback('navigate_right')
@@ -215,36 +328,52 @@ function input:check_analog_stick()
     self.analog_last_state.y = left_y
 end
 
--- Função para verificar se uma tecla/botão corresponde a uma ação
-function input:is_action_pressed(input_value, action)
-    -- Verificar teclas
-    if key_mappings[action] then
-        for _, key in ipairs(key_mappings[action]) do
-            if input_value == key then
-                return true
-            end
-        end
+-- Função para verificar o D-Pad quando o aparelho o reporta como hat
+function input:check_hat(joystick)
+    -- Perfis de gamepad já recebem o D-Pad como botão; ler o hat duplicaria a navegação
+    if not profile.pad.use_hat or joystick:getHatCount() == 0 then return end
+
+    local hat = joystick:getHat(1)
+    if hat == 'c' or self.analog_cooldown > 0 then return end
+
+    if HAT_DIRECTIONS.up[hat] then
+        self:execute_callback('navigate_up')
+    elseif HAT_DIRECTIONS.down[hat] then
+        self:execute_callback('navigate_down')
     end
 
-    -- Verificar gamepad
-    if gamepad_mappings[action] then
-        for _, button in ipairs(gamepad_mappings[action]) do
-            if input_value == button then
-                return true
-            end
-        end
+    if HAT_DIRECTIONS.left[hat] then
+        self:execute_callback('navigate_left')
+    elseif HAT_DIRECTIONS.right[hat] then
+        self:execute_callback('navigate_right')
     end
 
-    -- Verificar joystick
-    if joystick_mappings[action] then
-        for _, button in ipairs(joystick_mappings[action]) do
-            if input_value == button then
-                return true
+    self.analog_cooldown = self.analog_cooldown_duration
+end
+
+function input:check_trigger_stick()
+    local joystick = love.joystick.getJoysticks()[1] -- Primeiro joystick conectado
+    if not joystick then return end
+
+    local trigger_x = joystick:getAxis(3) -- Eixo X do trigger esquerdo
+    local trigger_y = joystick:getAxis(4) -- Eixo Y do trigger esquerdo
+    -- TODO: Implementar trigger stick para tiro
+end
+
+-- Executa a primeira ação da lista que esteja ligada ao botão/tecla e tenha callback registrado
+function input:dispatch(bindings, value, actions)
+    if not bindings then return end
+
+    for _, entry in ipairs(actions) do
+        if self.callbacks[entry.action] and contains(bindings[entry.control], value) then
+            if entry.navigates then
+                -- Aparelhos que reportam o D-Pad como botão e como hat navegariam duas vezes por toque
+                self.analog_cooldown = self.analog_cooldown_duration
             end
+            self:execute_callback(entry.action)
+            return
         end
     end
-
-    return false
 end
 
 -- Função para executar callback se existir
@@ -266,44 +395,72 @@ function input:clear_callbacks()
     end
 end
 
--- Função para adicionar mapeamento customizado
-function input:add_custom_mapping(input_value, action)
-    -- Adicionar ao mapeamento de teclas
-    if not key_mappings[action] then
-        key_mappings[action] = {}
-    end
-    table.insert(key_mappings[action], input_value)
+-- Direção de movimento em [-1, 1] por eixo. O digital (teclas, D-Pad) tem prioridade sobre o analógico.
+function input:get_move_vector()
+    local joystick = get_pad()
+    local x, y = 0, 0
 
-    -- Adicionar ao mapeamento de gamepad
-    if not gamepad_mappings[action] then
-        gamepad_mappings[action] = {}
+    if joystick then
+        local left_x, left_y = read_axes(joystick, profile.pad.move)
+        if math.abs(left_x) > MOVE_DEADZONE then x = left_x end
+        if math.abs(left_y) > MOVE_DEADZONE then y = left_y end
     end
-    table.insert(gamepad_mappings[action], input_value)
 
-    -- Adicionar ao mapeamento de joystick
-    if not joystick_mappings[action] then
-        joystick_mappings[action] = {}
-    end
-    table.insert(joystick_mappings[action], input_value)
+    if is_control_down(joystick, 'up') then y = -1 end
+    if is_control_down(joystick, 'down') then y = 1 end
+    if is_control_down(joystick, 'left') then x = -1 end
+    if is_control_down(joystick, 'right') then x = 1 end
+
+    return x, y
 end
 
--- Função para debug - mostrar todos os mapeamentos de uma ação
-function input:get_action_mappings(action)
-    local mappings = {
-        keys = key_mappings[action] or {},
-        gamepad = gamepad_mappings[action] or {},
-        joystick = joystick_mappings[action] or {}
-    }
-    return mappings
+-- Direção para onde o escudo aponta, ou nil para manter o ângulo atual.
+-- O analógico direito tem prioridade; em perfis com mouse_aim, sem analógico deslocado, aponta da origem (nave) para o mouse.
+function input:get_aim_vector(origin_x, origin_y)
+    local joystick = get_pad()
+    if joystick then
+        local right_x, right_y = read_axes(joystick, profile.pad.aim)
+        if math.abs(right_x) > MOVE_DEADZONE or math.abs(right_y) > MOVE_DEADZONE then
+            return right_x, right_y
+        end
+    end
+
+    -- Sem foco, getPosition devolve a última posição conhecida (ou 0, 0) e o escudo apontaria para lá
+    if profile.mouse_aim and origin_x and love.window.hasMouseFocus() then
+        local mouse_x, mouse_y = love.mouse.getPosition()
+        local dx, dy = mouse_x - origin_x, mouse_y - origin_y
+        if dx * dx + dy * dy >= 1 then
+            return dx, dy
+        end
+    end
+
+    return nil
 end
 
--- Função para debug - mostrar todas as ações disponíveis
-function input:get_all_actions()
-    local actions = {}
-    for action, _ in pairs(self.callbacks) do
-        actions[action] = self:get_action_mappings(action)
+-- Nome do botão/tecla que o tipo de build atual usa para a ação (confirm, cancel, pause, fire, move, aim)
+function input:get_label(action)
+    return profile.labels[action]
+end
+
+-- Lista de {key, action} para a tela de opções exibir os controles do tipo de build atual
+function input:get_control_hints()
+    return control_hints
+end
+
+-- Função para fazer o controle vibrar
+function input:vibrate(duration, left, right)
+    local joystick = get_pad()
+    if joystick and joystick:isVibrationSupported() then
+        joystick:setVibration(left or 1, right or 1, duration or 0.1)
     end
-    return actions
+end
+
+-- Função para parar a vibração do controle
+function input:stop_vibration()
+    local joystick = get_pad()
+    if joystick and joystick:isVibrationSupported() then
+        joystick:setVibration(0, 0, 0)
+    end
 end
 
 function input:update(dt)
@@ -312,85 +469,44 @@ function input:update(dt)
         self.analog_cooldown = self.analog_cooldown - dt
     end
 
-    -- Verificar movimento do direcional analógico esquerdo
-    self:check_analog_stick()
+    local joystick = get_pad()
+    if joystick then
+        self:check_analog_stick(joystick)
+        self:check_hat(joystick)
+    end
+    self:check_trigger_stick()
 end
 
--- Handlers de input
 function input:keypressed(key)
-    -- Verificar ações normais
-    for action, _ in pairs(self.callbacks) do
-        if self:is_action_pressed(key, action) then
-            self:execute_callback(action)
-            break -- Evitar múltiplas execuções
-        end
-    end
+    self:dispatch(profile.keyboard, key, PRESS_ACTIONS)
 end
 
-function input:joystickpressed(joystick, button)
-    -- Verificar ações normais
-    for action, _ in pairs(self.callbacks) do
-        if self:is_action_pressed(button, action) then
-            self:execute_callback(action)
-            break
-        end
-    end
-end
-
-function input:gamepadpressed(gamepad, button)
-    -- Verificar ações normais
-    for action, _ in pairs(self.callbacks) do
-        if self:is_action_pressed(button, action) then
-            self:execute_callback(action)
-            break
-        end
-    end
-end
-
--- Handlers para eventos de soltar tecla/botão
 function input:keyreleased(key)
-    -- Ações que precisam de keyreleased (fire_end e movimento release)
-    local release_actions = {'fire_end', 'move_up_release', 'move_down_release', 'move_left_release', 'move_right_release'}
-
-    for _, action in ipairs(release_actions) do
-        if self.callbacks[action] and self:is_action_pressed(key, action) then
-            self:execute_callback(action)
-            break
-        end
-    end
+    self:dispatch(profile.keyboard, key, RELEASE_ACTIONS)
 end
 
-function input:gamepadreleased(gamepad, button)
-    -- Ações que precisam de gamepadreleased (fire_end e movimento release)
-    local release_actions = {'fire_end', 'move_up_release', 'move_down_release', 'move_left_release', 'move_right_release'}
-
-    for _, action in ipairs(release_actions) do
-        if self.callbacks[action] and self:is_action_pressed(button, action) then
-            self:execute_callback(action)
-            break
-        end
-    end
+function input:joystickpressed(_, button)
+    self:dispatch(pad_bindings('joystick'), button, PRESS_ACTIONS)
 end
 
-function input:joystickreleased(joystick, button)
-    -- Ações que precisam de joystickreleased (fire_end e movimento release)
-    local release_actions = {'fire_end', 'move_up_release', 'move_down_release', 'move_left_release', 'move_right_release'}
-
-    for _, action in ipairs(release_actions) do
-        if self.callbacks[action] and self:is_action_pressed(button, action) then
-            self:execute_callback(action)
-            break
-        end
-    end
+function input:joystickreleased(_, button)
+    self:dispatch(pad_bindings('joystick'), button, RELEASE_ACTIONS)
 end
 
--- Função para mouse (se necessário)
-function input:mousepressed(x, y, button)
-    if button == 1 then -- Botão esquerdo
-        self:execute_callback('confirm')
-    elseif button == 2 then -- Botão direito
-        self:execute_callback('cancel')
-    end
+function input:gamepadpressed(_, button)
+    self:dispatch(pad_bindings('gamepad'), button, PRESS_ACTIONS)
+end
+
+function input:gamepadreleased(_, button)
+    self:dispatch(pad_bindings('gamepad'), button, RELEASE_ACTIONS)
+end
+
+function input:mousepressed(_, _, button)
+    self:dispatch(profile.mouse, button, PRESS_ACTIONS)
+end
+
+function input:mousereleased(_, _, button)
+    self:dispatch(profile.mouse, button, RELEASE_ACTIONS)
 end
 
 return input

@@ -98,6 +98,7 @@ game.beginContact = function(a, b, coll)
             game.flash_count = 0
             game.flash_on = false
         end
+        input:vibrate(0.5)
         return
     end
 
@@ -187,6 +188,14 @@ function game:setup_input_callbacks()
     end)
 end
 
+-- Chamado quando o Gamestate.pop() é acionado no estado de pause e volta para cá
+function game:resume()
+    self:setup_input_callbacks()
+    if self.player then
+        self.player:setup_input_callbacks()
+    end
+end
+
 function game:update(dt)
     input:update(dt)
 
@@ -238,40 +247,6 @@ function game:update(dt)
 
 end
 
-function game:keypressed(key)
-    -- Usar sistema centralizado para todas as ações
-    input:keypressed(key)
-end
-
-function game:keyreleased(key)
-    -- Usar sistema centralizado para todas as ações
-    input:keyreleased(key)
-end
-
-function game:joystickpressed(joystick, button)
-    -- Usar sistema centralizado para todas as ações
-    input:joystickpressed(joystick, button)
-end
-
-function game:joystickreleased(joystick, button)
-    -- Usar sistema centralizado para todas as ações
-    input:joystickreleased(joystick, button)
-end
-
-function game:gamepadpressed(gamepad, button)
-    -- Usar sistema centralizado para todas as ações
-    input:gamepadpressed(gamepad, button)
-end
-
-function game:gamepadreleased(gamepad, button)
-    -- Usar sistema centralizado para todas as ações
-    input:gamepadreleased(gamepad, button)
-end
-
-function game:mousepressed(x, y, button)
-    input:mousepressed(x, y, button)
-end
-
 
 function game:draw()
     -- Efeito de flash na tela
@@ -294,7 +269,9 @@ function game:draw()
 
     self:drawFPS()
 
-    self.world:draw()
+    if DEBUG_MODE then
+        self.world:draw()
+    end
 end
 
 function game:drawFPS()

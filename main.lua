@@ -2,6 +2,9 @@ if os.getenv("LOCAL_LUA_DEBUGGER_VSCODE") then
     require("lldebugger").start()
 end
 
+-- Antes dos estados: declara os globais BUILD_TYPE e BUILD_TYPES que eles consultam
+require('build_type')
+
 local width, height = 640, 480
 local Gamestate = require 'libs.hump.gamestate'
 local credits = require('credits')
@@ -9,7 +12,6 @@ local options = require('options')
 local input = require('input')
 local game = require('game')
 local menu = require('menu')
-local build_type = require('build_type')
 
 -- Sistema de rastreamento de inputs
 local input_history = {}
@@ -21,6 +23,12 @@ Gamestate.registerState('credits', credits)
 Gamestate.registerState('game', game)
 Gamestate.registerState('menu', menu)
 
+local gp = {
+    button = nil,
+    pressed = false,
+    vibrating = false
+}
+
 function love.load()
     love.window.setMode(width, height)
     Gamestate.registerEvents()
@@ -30,6 +38,17 @@ end
 function love.draw()
     Gamestate.draw()
     drawInputHistory()
+    local joystick_print_index = 100
+    if love.joystick.getJoystickCount() > 0 then
+        for i = 1, love.joystick.getJoystickCount() do
+            local joystick = love.joystick.getJoysticks()[i]
+            love.graphics.print(joystick:getName() .. " - " .. "Vibration: " .. tostring(joystick:isVibrationSupported()), 10, joystick_print_index)
+            joystick_print_index = joystick_print_index + 20
+        end
+        love.graphics.print("pressed: " .. (gp.button or "none"), 10, 60)
+    else
+        love.graphics.print("No joysticks found", 10, 50)
+    end
 end
 
 --
@@ -64,23 +83,45 @@ function love.keypressed(key)
     input:keypressed(key)
 end
 
+function love.keyreleased(key)
+    input:keyreleased(key)
+end
+
 function love.joystickpressed(joystick, button)
     addInput('joystick '..button)
     input:joystickpressed(joystick, button)
+
+    gp.button = button
+    gp.pressed = true
 end
 
-function love.gamepadpressed(gamepad, button)
+function love.joystickreleased(joystick, button)
+    addInput('joystick released '..button)
+    input:joystickreleased(joystick, button)
+
+    gp.button = button
+    gp.pressed = false
+end
+
+function love.gamepadpressed(joystick, button)
     addInput('gamepad '..button)
-    input:gamepadpressed(gamepad, button)
+    input:gamepadpressed(joystick, button)
 end
 
-function love.gamepadaxis(joystick, axis, value)
-    addInput('gamepad axis '..axis..' '..value)
-	-- if axis == "leftx" then
-	-- 	position.x = width/2 + value*width/2
-	-- elseif axis == "lefty" then
-	-- 	position.y = height/2 + value*height/2
-	-- end
+function love.gamepadreleased(joystick, button)
+    addInput('gamepad released '..button)
+    input:gamepadreleased(joystick, button)
 end
 
-BUILD_TYPE = build_type
+function love.mousepressed(x, y, button)
+    addInput('mouse '..button)
+    input:mousepressed(x, y, button)
+end
+
+function love.mousereleased(x, y, button)
+    input:mousereleased(x, y, button)
+end
+
+
+
+DEBUG_MODE = false
