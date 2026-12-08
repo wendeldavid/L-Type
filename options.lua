@@ -28,41 +28,6 @@ function options:leave()
     input:clear_callbacks()
 end
 
-local getControls = function()
-    if BUILD_TYPE == 'portable' then
-        return {
-            {key = "Direcional ou Analógico esquerdo", action = "Mover a nave"},
-            {key = "Y/R2", action = "Atirar"},
-            {key = "Analógico direito", action = "Direção do escudo defletor"},
-            {key = "Start", action = "Menu/Pausa"},
-            {key = "Select", action = "Sair do jogo"},
-            {key = "A", action = "Selecionar no menu"},
-        }
-    end
-
-    if BUILD_TYPE == 'linux' or BUILD_TYPE == 'macos' or BUILD_TYPE == 'windows' then
-        return {
-            {key = "Setas/WASD", action = "Mover a nave"},
-            {key = "B/Y", action = "Atirar"},
-            {key = "ESC", action = "Menu/Pausa"},
-            {key = "P", action = "Pausar o jogo"},
-            {key = "Espaço/Enter", action = "Selecionar no menu"},
-        }
-    end
-
-    if BUILD_TYPE == 'nx' then
-        return {
-            {key = "Direcional ou Analógico esquerdo", action = "Mover a nave"},
-            {key = "Y/ZR", action = "Atirar"},
-            {key = "Analógico direito", action = "Direção do escudo defletor"},
-            {key = "+", action = "Menu/Pausa"},
-            {key = "-", action = "Sair do jogo"},
-        }
-    end
-
-    -- TODO touch
-end
-
 function options:draw()
     love.graphics.setFont(font)
     love.graphics.setColor(1,1,1)
@@ -70,7 +35,7 @@ function options:draw()
     love.graphics.printf("easy mode", 0, 100, 640, 'center')
 
     -- Instruções dos controles do jogo (alinhamento justificado)
-    local controls = getControls()
+    local controls = input:get_control_hints()
     local fontControls = love.graphics.newFont(16)
     love.graphics.setFont(fontControls)
     love.graphics.setColor(1,1,0.7)
@@ -166,13 +131,5 @@ function options:setup_input_callbacks()
         end
     end)
 end
-
-
-function options:joystickpressed(joystick, button)
-    input:joystickpressed(joystick, button)
-end
-
-
-
 
 return options

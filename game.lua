@@ -193,7 +193,6 @@ function game:resume()
     self:setup_input_callbacks()
     if self.player then
         self.player:setup_input_callbacks()
-        self.player:setup_movement_release_callbacks()
     end
 end
 
@@ -247,19 +246,6 @@ function game:update(dt)
 
 
 end
-
-
-function game:joystickpressed(joystick, button)
-    -- Usar sistema centralizado para todas as ações
-    input:joystickpressed(joystick, button)
-end
-
-function game:joystickreleased(joystick, button)
-    -- Usar sistema centralizado para todas as ações
-    input:joystickreleased(joystick, button)
-end
-
-
 
 
 function game:draw()

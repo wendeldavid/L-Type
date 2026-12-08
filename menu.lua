@@ -37,7 +37,7 @@ end
 function menu:draw()
     -- Render OS info in upper right corner
     love.graphics.setColor(0.7, 0.7, 0.7)
-    local osText = "OS: " .. love.system.getOS()
+    local osText = "OS: " .. love.system.getOS() .. " (" .. BUILD_TYPE .. ")"
     love.graphics.print(osText, 10, 10)
 
     local oldFont = love.graphics.getFont()

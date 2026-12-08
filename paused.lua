@@ -5,9 +5,7 @@ local paused = {}
 
 function paused:draw()
     love.graphics.setColor(1, 1, 1)
-    local resume_key = 'START'
-    if BUILD_TYPE == 'linux' then resume_key = 'ENTER' end
-    if BUILD_TYPE == 'nx' then resume_key = '+' end
+    local resume_key = input:get_label('pause')
     love.graphics.printf("Game Paused\nPress '" .. resume_key .. "' to Resume", 0, 480 / 2 - 20, 640, 'center')
 end
 

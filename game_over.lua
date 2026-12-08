@@ -22,9 +22,7 @@ end
 function game_over:draw()
     love.graphics.setFont(font)
     love.graphics.setColor(1, 0.2, 0.2)
-    local key_name = 'START'
-    if BUILD_TYPE == 'linux' then key_name = 'ENTER' end
-    if BUILD_TYPE == 'nx' then key_name = '-' end
+    local key_name = input:get_label('confirm')
     love.graphics.printf("Fim de Jogo\nPressione '" .. key_name .. "' para voltar ao menu", 0, 480 / 2 - 20, 640, 'center')
 end
 
