@@ -113,13 +113,26 @@ function love.gamepadreleased(joystick, button)
     input:gamepadreleased(joystick, button)
 end
 
-function love.mousepressed(x, y, button)
+function love.mousepressed(x, y, button, istouch)
     addInput('mouse '..button)
-    input:mousepressed(x, y, button)
+    input:mousepressed(x, y, button, istouch)
 end
 
-function love.mousereleased(x, y, button)
-    input:mousereleased(x, y, button)
+function love.mousereleased(x, y, button, istouch)
+    input:mousereleased(x, y, button, istouch)
+end
+
+function love.touchpressed(id, x, y)
+    addInput('touch')
+    input:touchpressed(id, x, y)
+end
+
+function love.touchmoved(id, x, y)
+    input:touchmoved(id, x, y)
+end
+
+function love.touchreleased(id)
+    input:touchreleased(id)
 end
 
 

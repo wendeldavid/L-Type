@@ -267,7 +267,12 @@ local input = {
     -- Controle do direcional analógico
     analog_last_state = {x = 0, y = 0},
     analog_cooldown = 0,
-    analog_cooldown_duration = 0.2 -- 200ms entre movimentos
+    analog_cooldown_duration = 0.2, -- 200ms entre movimentos
+
+    -- O LÖVE não informa se há touchscreen; liga no primeiro toque recebido
+    touch_enabled = false,
+    -- Só o primeiro dedo na tela guia a nave: {id, x, y}
+    active_touch = nil
 }
 
 -- Função para verificar movimento do direcional analógico esquerdo
@@ -425,8 +430,9 @@ function input:get_aim_vector(origin_x, origin_y)
         end
     end
 
-    -- Sem foco, getPosition devolve a última posição conhecida (ou 0, 0) e o escudo apontaria para lá
-    if profile.mouse_aim and origin_x and love.window.hasMouseFocus() then
+    -- Sem foco, getPosition devolve a última posição conhecida (ou 0, 0) e o escudo apontaria para lá.
+    -- Durante um toque o LÖVE move o cursor junto com o dedo, e o escudo seguiria o alvo de movimento.
+    if profile.mouse_aim and origin_x and not self.active_touch and love.window.hasMouseFocus() then
         local mouse_x, mouse_y = love.mouse.getPosition()
         local dx, dy = mouse_x - origin_x, mouse_y - origin_y
         if dx * dx + dy * dy >= 1 then
@@ -434,6 +440,15 @@ function input:get_aim_vector(origin_x, origin_y)
         end
     end
 
+    return nil
+end
+
+-- Ponto da tela que a nave deve alcançar, ou nil quando não há toque ativo
+function input:get_move_target()
+    local touch = self.active_touch
+    if touch then
+        return touch.x, touch.y
+    end
     return nil
 end
 
@@ -501,12 +516,36 @@ function input:gamepadreleased(_, button)
     self:dispatch(pad_bindings('gamepad'), button, RELEASE_ACTIONS)
 end
 
-function input:mousepressed(_, _, button)
+-- Toques também geram eventos de mouse; ignorá-los evita que tocar a tela dispare o tiro
+function input:mousepressed(_, _, button, istouch)
+    if istouch then return end
     self:dispatch(profile.mouse, button, PRESS_ACTIONS)
 end
 
-function input:mousereleased(_, _, button)
+function input:mousereleased(_, _, button, istouch)
+    if istouch then return end
     self:dispatch(profile.mouse, button, RELEASE_ACTIONS)
+end
+
+function input:touchpressed(id, x, y)
+    self.touch_enabled = true
+    if not self.active_touch then
+        self.active_touch = {id = id, x = x, y = y}
+    end
+end
+
+function input:touchmoved(id, x, y)
+    local touch = self.active_touch
+    if touch and touch.id == id then
+        touch.x, touch.y = x, y
+    end
+end
+
+function input:touchreleased(id)
+    local touch = self.active_touch
+    if touch and touch.id == id then
+        self.active_touch = nil
+    end
 end
 
 return input

@@ -18,6 +18,7 @@ function Player:new(world, x, y)
     obj.collider:setFixedRotation(true)
     obj.collider:setCollisionClass('Player')
     obj.speed = 200
+    obj.touch_speed = 600
     obj.projectiles = {}
     obj.world = world
     obj.repeller_orbital_angle = 0
@@ -84,9 +85,13 @@ function Player:shoot(isCharged)
 end
 
 function Player:update(dt)
-    local move_x, move_y = input:get_move_vector()
-
-    self.collider:setLinearVelocity(move_x * self.speed, move_y * self.speed)
+    local target_x, target_y = input:get_move_target()
+    if target_x then
+        self:moveTowards(target_x, target_y, dt)
+    else
+        local move_x, move_y = input:get_move_vector()
+        self.collider:setLinearVelocity(move_x * self.speed, move_y * self.speed)
+    end
 
     local px, py = self.collider:getPosition()
     if px < 15 then self.collider:setX(15)
@@ -99,6 +104,20 @@ function Player:update(dt)
     self:updateCharging(dt)
 
     self:updateRepeller(dt, px, py)
+end
+
+function Player:moveTowards(target_x, target_y, dt)
+    local px, py = self.collider:getPosition()
+    local dx, dy = target_x - px, target_y - py
+    local dist = math.sqrt(dx * dx + dy * dy)
+    if dist <= 0.5 or dt <= 0 then
+        self.collider:setLinearVelocity(0, 0)
+        return
+    end
+
+    -- Sem limitar por dist/dt a nave passaria do ponto e oscilaria em volta do dedo
+    local speed = math.min(self.touch_speed, dist / dt)
+    self.collider:setLinearVelocity(dx / dist * speed, dy / dist * speed)
 end
 
 function Player:updatePlayerProjectiles(dt)
