@@ -2,6 +2,13 @@ local animation = require('animations/player_ship')
 local options = require 'options'
 local input = require 'input'
 
+local CHARGE_NOSE_OFFSET = 24
+local CHARGE_PARTICLE_INTERVAL = 0.04
+local CHARGE_PARTICLE_SPAWN_RADIUS_MIN = 20
+local CHARGE_PARTICLE_SPAWN_RADIUS_MAX = 40
+local CHARGE_PARTICLE_SPEED = 90
+local CHARGE_PARTICLE_ABSORB_DISTANCE = 2
+
 local Player = {}
 Player.__index = Player
 
@@ -37,6 +44,8 @@ function Player:new(world, x, y)
     obj.charge_ready = false
     obj.charge_vibration_timer = 0
     obj.charge_vibration_delay = 0.5
+    obj.charge_particles = {}
+    obj.charge_particle_timer = 0
 
     -- Configurar callbacks de input
     obj:setup_input_callbacks()
@@ -140,6 +149,7 @@ function Player:updateCharging(dt)
     if self.charging then
         self.charge_timer = self.charge_timer + dt
         self.charge_vibration_delay = self.charge_vibration_delay - dt
+        self:updateChargeParticles(dt)
 
         if self.charge_timer >= 0.5 then
             self.charge_vibration_timer = self.charge_vibration_timer - dt
@@ -157,8 +167,47 @@ function Player:updateCharging(dt)
             self.charge_ready = false
             self.charge_vibration_timer = 0
             self.charge_vibration_delay = 0.5
+            self:clearChargeParticles()
         end
     end
+end
+
+function Player:spawnChargeParticle()
+    local angle = (love.math.random() - 0.5) * math.pi
+    local distance = CHARGE_PARTICLE_SPAWN_RADIUS_MIN
+        + love.math.random() * (CHARGE_PARTICLE_SPAWN_RADIUS_MAX - CHARGE_PARTICLE_SPAWN_RADIUS_MIN)
+    table.insert(self.charge_particles, {
+        ox = math.cos(angle) * distance,
+        oy = math.sin(angle) * distance,
+        start_distance = distance,
+        radius = 1.5 + love.math.random() * 1.5
+    })
+end
+
+function Player:updateChargeParticles(dt)
+    self.charge_particle_timer = self.charge_particle_timer - dt
+    while self.charge_particle_timer <= 0 do
+        self:spawnChargeParticle()
+        self.charge_particle_timer = self.charge_particle_timer + CHARGE_PARTICLE_INTERVAL
+    end
+
+    for i = #self.charge_particles, 1, -1 do
+        local particle = self.charge_particles[i]
+        local distance = math.sqrt(particle.ox * particle.ox + particle.oy * particle.oy)
+        local new_distance = distance - CHARGE_PARTICLE_SPEED * dt
+        if new_distance <= CHARGE_PARTICLE_ABSORB_DISTANCE then
+            table.remove(self.charge_particles, i)
+        else
+            local scale = new_distance / distance
+            particle.ox = particle.ox * scale
+            particle.oy = particle.oy * scale
+        end
+    end
+end
+
+function Player:clearChargeParticles()
+    self.charge_particles = {}
+    self.charge_particle_timer = 0
 end
 
 function Player:updateRepeller(dt, px, py)
@@ -208,6 +257,15 @@ function Player:draw()
     local img_w, img_h = ship_img:getWidth(), ship_img:getHeight()
     -- Ajustar para 48x48 (tamanho do player)
     love.graphics.draw(ship_img, px, py, 0, 48/img_w, 48/img_h, img_w/2, img_h/2)
+
+    local nose_x = px + CHARGE_NOSE_OFFSET
+    for _, particle in ipairs(self.charge_particles) do
+        local distance = math.sqrt(particle.ox * particle.ox + particle.oy * particle.oy)
+        local alpha = math.max(0.3, 1 - distance / particle.start_distance)
+        love.graphics.setColor(0, 1, 1, alpha)
+        love.graphics.circle('fill', nose_x + particle.ox, py + particle.oy, particle.radius)
+    end
+    love.graphics.setColor(1, 1, 1)
 
     -- Desenhar projéteis
     for _, proj in ipairs(self.projectiles) do
@@ -273,6 +331,7 @@ function Player:fireUp()
     self.charge_timer = 0
     self.charge_ready = false
     self.charge_vibration_timer = 0
+    self:clearChargeParticles()
 end
 
 -- Configurar callbacks de input centralizado
