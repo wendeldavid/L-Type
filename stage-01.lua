@@ -236,7 +236,18 @@ function stage:update(dt, player, world)
 end
 
 function stage:draw()
-    -- Desenhar partículas maiores (atrás do planeta)
+    -- Desenhar planeta atrás do mapa, do boss e da nave
+    if self.planet_img and self.planet_x and self.planet_y then
+        local pw, ph = self.planet_img:getWidth(), self.planet_img:getHeight()
+        local px, py = self.planet_x, self.planet_y
+        local max_w = 128
+        local scale = max_w / pw
+        love.graphics.setColor(1,1,1,0.8)
+        love.graphics.draw(self.planet_img, px, py, 0, scale, scale, pw/2, ph/2)
+        love.graphics.setColor(1,1,1,1)
+    end
+
+    -- Partículas maiores na frente do planeta e atrás do cenário
     love.graphics.setColor(1, 1, 1)
     for _, p in ipairs(self.particles) do
         if p.size > 2 then
@@ -259,24 +270,6 @@ function stage:draw()
         )
     end
 
-    -- Desenhar planeta
-    if self.planet_img and self.planet_x and self.planet_y then
-        local pw, ph = self.planet_img:getWidth(), self.planet_img:getHeight()
-        local px, py = self.planet_x, self.planet_y
-        local max_w = 128
-        local scale = max_w / pw
-        love.graphics.setColor(1,1,1,0.8)
-        love.graphics.draw(self.planet_img, px, py, 0, scale, scale, pw/2, ph/2)
-        love.graphics.setColor(1,1,1,1)
-    end
-
-    -- Desenhar partículas menores (à frente do planeta)
-    for _, p in ipairs(self.particles) do
-        if p.size <= 2 then
-            love.graphics.circle('fill', p.x, p.y, p.size)
-        end
-    end
-
     -- Desenhar inimigos
     for _, e in ipairs(self.enemies) do
         e:draw()
@@ -286,6 +279,14 @@ function stage:draw()
     for _, proj in ipairs(self.enemy_projectiles) do
         if proj.collider and not proj.collider:isDestroyed() then
             proj:draw()
+        end
+    end
+
+    -- Partículas menores por cima do cenário, do boss e dos inimigos
+    love.graphics.setColor(1, 1, 1)
+    for _, p in ipairs(self.particles) do
+        if p.size <= 2 then
+            love.graphics.circle('fill', p.x, p.y, p.size)
         end
     end
 

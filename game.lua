@@ -3,7 +3,6 @@ local wf = require 'libs.windfield.windfield'
 local Player = require 'player'
 local paused = require 'paused'
 local game_over = require 'game_over'
-local finished = require 'finished'
 local options = require 'options'
 local input = require 'input'
 
@@ -249,18 +248,6 @@ function game:update(dt)
         Gamestate.switch(game_over)
     end
 
-    -- Verifica se o jogador alcançou a pontuação para vencer
-    if self.score and self.score >= 10 then
-        self._switch_to_finished = true
-    end
-
-    if self._switch_to_finished then
-        self._switch_to_finished = false
-        Gamestate.switch(finished)
-        return
-    end
-
-
 end
 
 
@@ -320,7 +307,6 @@ function game:leave()
     self.flash_timer = 0
     self.flash_count = 0
     self.flash_on = false
-    self._switch_to_finished = nil
 end
 
 return game
