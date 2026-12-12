@@ -40,3 +40,7 @@ luac.out
 *.hex
 
 *.love
+
+# Build output
+dist/
+.cache/
