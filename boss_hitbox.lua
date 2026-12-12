@@ -3,9 +3,9 @@ local BossHitbox = {}
 local SAMPLE_STEP = 8
 local SOLID_ALPHA = 0.1
 
-local function is_solid(image_data, x, y)
-    local _, _, _, a = image_data:getPixel(x, y)
-    return a > SOLID_ALPHA
+local function is_solid(mask_data, x, y)
+    local alpha = mask_data:getPixel(x, y)
+    return alpha > SOLID_ALPHA
 end
 
 local function row_runs(row_mask, column_count)
@@ -79,10 +79,8 @@ local function build_rectangles(image_data)
     return rectangles, width, height
 end
 
-function BossHitbox.build(world, image_path, origin_x, origin_y, scale, user_data)
-    local image_data = love.image.newImageData(image_path)
-    local rectangles, width, height = build_rectangles(image_data)
-    image_data:release()
+function BossHitbox.build(world, mask_data, origin_x, origin_y, scale, user_data)
+    local rectangles, width, height = build_rectangles(mask_data)
 
     local pieces = {}
     for _, rect in ipairs(rectangles) do

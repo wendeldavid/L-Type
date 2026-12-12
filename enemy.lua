@@ -28,7 +28,7 @@ end
 function Enemy:draw()
     local ex, ey = self.collider:getPosition()
     if self.sprite then
-        love.graphics.setColor(1, 1, 1, 0.5)
+        love.graphics.setColor(1, 1, 1, 1)
         local img_w, img_h = self.sprite:getWidth(), self.sprite:getHeight()
         love.graphics.draw(self.sprite, ex, ey, 0, 60/img_w, 60/img_h, img_w/2, img_h/2)
         love.graphics.setColor(1,1,1,1)

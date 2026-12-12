@@ -3,6 +3,7 @@ local sti = require("libs.Simple-Tiled-Implementation.sti.init")
 
 local Enemy = require 'enemy'
 local BossHitbox = require 'boss_hitbox'
+local alpha_mask_code = require 'shaders.alpha_mask'
 
 local stage = {}
 
@@ -72,15 +73,24 @@ function stage:load_boss(world)
     local files = love.filesystem.getDirectoryItems("assets/boss")
     local images = {}
     for _, name in ipairs(files) do
-        local lower = name:lower()
-        if lower:match("%.jpe?g$") or lower:match("%.png$") then
-            table.insert(images, "assets/boss/" .. name)
+        local base = name:match("^(.+)%.[jJ][pP][eE]?[gG]$")
+        if base and not base:match("_mask$") then
+            table.insert(images, {
+                color = "assets/boss/" .. name,
+                mask = "assets/boss/" .. base .. "_mask.png"
+            })
         end
     end
     if #images == 0 then return end
 
-    self.boss_image_path = images[math.random(#images)]
-    self.boss_img = love.graphics.newImage(self.boss_image_path)
+    local chosen = images[math.random(#images)]
+    self.boss_image_path = chosen.color
+    self.boss_img = love.graphics.newImage(chosen.color)
+
+    local mask_data = love.image.newImageData(chosen.mask)
+    self.boss_mask = love.graphics.newImage(mask_data)
+    self.boss_shader = love.graphics.newShader(alpha_mask_code)
+    self.boss_shader:send('mask', self.boss_mask)
 
     local map_height = self.map.height * self.map.tileheight
     local anchor_x = nil
@@ -91,7 +101,10 @@ function stage:load_boss(world)
             end
         end
     end
-    if not anchor_x then return end
+    if not anchor_x then
+        mask_data:release()
+        return
+    end
 
     local image_height = self.boss_img:getHeight()
     local image_width = self.boss_img:getWidth()
@@ -108,7 +121,10 @@ function stage:load_boss(world)
     self.boss_health = 300
     self.boss_defeated = false
 
-    if not world then return end
+    if not world then
+        mask_data:release()
+        return
+    end
 
     self.boss_user_data = {
         collision_class = 'Boss',
@@ -118,12 +134,13 @@ function stage:load_boss(world)
     }
     self.boss_colliders = BossHitbox.build(
         world,
-        self.boss_image_path,
+        mask_data,
         self.boss_x,
         self.boss_y,
         self.boss_scale,
         self.boss_user_data
     )
+    mask_data:release()
 end
 
 function stage:update(dt, player, world)
@@ -308,6 +325,7 @@ function stage:draw()
 
     if self.boss_img and self.boss_x and not self.boss_defeated then
         love.graphics.setColor(1, 1, 1, 1)
+        love.graphics.setShader(self.boss_shader)
         love.graphics.draw(
             self.boss_img,
             self.boss_x + self.map_offset,
@@ -316,6 +334,7 @@ function stage:draw()
             self.boss_scale,
             self.boss_scale
         )
+        love.graphics.setShader()
     end
 
     -- Desenhar inimigos

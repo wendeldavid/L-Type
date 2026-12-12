@@ -1,5 +1,5 @@
 ZIP_NAME=game.love
-FOLDERS=libs assets animations
+FOLDERS=libs assets animations shaders
 LUA_FILES=$(wildcard *.lua)
 
 # Must match the LÖVE version used to test the game
