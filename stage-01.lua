@@ -2,6 +2,7 @@
 local sti = require("libs.Simple-Tiled-Implementation.sti.init")
 
 local Enemy = require 'enemy'
+local BossHitbox = require 'boss_hitbox'
 
 local stage = {}
 
@@ -78,7 +79,8 @@ function stage:load_boss(world)
     end
     if #images == 0 then return end
 
-    self.boss_img = love.graphics.newImage(images[math.random(#images)])
+    self.boss_image_path = images[math.random(#images)]
+    self.boss_img = love.graphics.newImage(self.boss_image_path)
 
     local map_height = self.map.height * self.map.tileheight
     local anchor_x = nil
@@ -103,20 +105,25 @@ function stage:load_boss(world)
     self.boss_y = 0
     self.boss_w = drawn_width
     self.boss_h = drawn_height
-    self.boss_health = 50
+    self.boss_health = 300
     self.boss_defeated = false
 
     if not world then return end
 
-    self.boss_collider = world:newRectangleCollider(self.boss_x, self.boss_y, drawn_width, drawn_height)
-    self.boss_collider:setType('static')
-    self.boss_collider:setCollisionClass('Boss')
-    self.boss_collider:setUserData({
+    self.boss_user_data = {
         collision_class = 'Boss',
         health = self.boss_health,
         defeated = false,
         stage = self
-    })
+    }
+    self.boss_colliders = BossHitbox.build(
+        world,
+        self.boss_image_path,
+        self.boss_x,
+        self.boss_y,
+        self.boss_scale,
+        self.boss_user_data
+    )
 end
 
 function stage:update(dt, player, world)
@@ -171,18 +178,24 @@ function stage:update(dt, player, world)
         end
     end
 
-    if self.boss_collider and not self.boss_collider:isDestroyed() then
-        local boss_ud = self.boss_collider:getUserData()
+    if self.boss_colliders then
+        local boss_ud = self.boss_user_data
         if boss_ud and boss_ud.defeated then
             self.boss_defeated = true
             self.boss_health = 0
-            self.boss_collider:destroy()
-            self.boss_collider = nil
+            for _, piece in ipairs(self.boss_colliders) do
+                if piece.collider and not piece.collider:isDestroyed() then
+                    piece.collider:destroy()
+                end
+            end
+            self.boss_colliders = nil
         else
-            self.boss_collider:setPosition(
-                self.boss_x + self.map_offset + self.boss_w / 2,
-                self.boss_y + self.boss_h / 2
-            )
+            local origin_x = self.boss_x + self.map_offset
+            for _, piece in ipairs(self.boss_colliders) do
+                if piece.collider and not piece.collider:isDestroyed() then
+                    piece.collider:setPosition(origin_x + piece.local_cx, self.boss_y + piece.local_cy)
+                end
+            end
             if boss_ud then
                 self.boss_health = boss_ud.health
             end

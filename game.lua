@@ -28,6 +28,18 @@ game.flash_count = 0
 game.flash_max = 3
 game.flash_interval = 0.15 -- 3 flashes em ~0.45s
 game.flash_on = false
+game.flash_color = {1, 1, 1}
+
+function game.start_flash(r, g, b)
+    if game.flash_active then
+        return
+    end
+    game.flash_active = true
+    game.flash_timer = 0
+    game.flash_count = 0
+    game.flash_on = false
+    game.flash_color = {r, g, b}
+end
 
 function game:enter()
     self.fpsFont = love.graphics.newFont(28)
@@ -86,12 +98,7 @@ game.beginContact = function(a, b, coll)
             b:setUserData(ud)
         end
 
-        if not game.flash_active then
-            game.flash_active = true
-            game.flash_timer = 0
-            game.flash_count = 0
-            game.flash_on = false
-        end
+        game.start_flash(1, 1, 1)
         input:vibrate(0.5)
         return
     end
@@ -107,9 +114,11 @@ game.beginContact = function(a, b, coll)
         return
     end
 
-    if (aClass == 'EnemyProjectile' and bClass == 'Enemy') or
-        (aClass == 'Enemy' and bClass == 'EnemyProjectile') then
-        local projectile_ud = (aClass == 'EnemyProjectile') and aUserData or bUserData
+    local a_is_enemy_projectile = aClass == 'EnemyProjectile' or aClass == 'ReflectedEnemyProjectile'
+    local b_is_enemy_projectile = bClass == 'EnemyProjectile' or bClass == 'ReflectedEnemyProjectile'
+    if (a_is_enemy_projectile and bClass == 'Enemy') or
+        (aClass == 'Enemy' and b_is_enemy_projectile) then
+        local projectile_ud = a_is_enemy_projectile and aUserData or bUserData
         if not (projectile_ud and projectile_ud.rebounded) then
             return
         end
@@ -146,8 +155,8 @@ game.beginContact = function(a, b, coll)
         return
     end
 
-    local a_is_projectile = aClass == 'EnemyProjectile' or aClass == 'PlayerProjectile'
-    local b_is_projectile = bClass == 'EnemyProjectile' or bClass == 'PlayerProjectile'
+    local a_is_projectile = a_is_enemy_projectile or aClass == 'PlayerProjectile'
+    local b_is_projectile = b_is_enemy_projectile or bClass == 'PlayerProjectile'
     if (a_is_projectile and bClass == 'Terrain') or (aClass == 'Terrain' and b_is_projectile) then
         local projectile = a_is_projectile and a or b
         if projectile and type(projectile.getUserData) == 'function' then
@@ -223,6 +232,7 @@ function game.apply_boss_damage(boss_ud, damage, projectile, projectile_ud)
     end
 
     boss_ud.health = math.max(0, (boss_ud.health or 0) - damage)
+    game.start_flash(1, 0, 0)
     if projectile and projectile_ud and type(projectile.setUserData) == 'function' then
         projectile_ud._to_destroy = true
         projectile:setUserData(projectile_ud)
@@ -295,7 +305,7 @@ end
 function game:draw()
     -- Efeito de flash na tela
     if self.flash_on then
-        love.graphics.clear(1, 1, 1) -- Branco
+        love.graphics.clear(unpack(self.flash_color))
     else
         love.graphics.clear(0, 0, 0) -- Preto padrão
     end
@@ -356,6 +366,7 @@ function game:leave()
     self.flash_timer = 0
     self.flash_count = 0
     self.flash_on = false
+    self.flash_color = {1, 1, 1}
 end
 
 return game
