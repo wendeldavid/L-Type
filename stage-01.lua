@@ -37,7 +37,6 @@ function stage:enter(world)
     self.max_enemies = 5
     self.spawn_points = {} -- Pontos de spawn definidos no mapa
 
-    stage.terraincolliders = {}
     for _, obj in ipairs(self.map.layers["terrain_layer"].objects) do
         if obj.type == "Terrain" then
             if obj.shape == "polygon" then
@@ -50,14 +49,14 @@ function stage:enter(world)
                 collider:setType("static")
                 collider:setCollisionClass(obj.type)
                 collider:setUserData({collision_class = obj.type})
-                table.insert(stage.colliders, collider)
+                table.insert(self.colliders, collider)
             end
             if obj.shape == "rectangle" then
                 local collider = world:newRectangleCollider(obj.x, obj.y, obj.width, obj.height)
                 collider:setType("static")
                 collider:setCollisionClass(obj.type)
                 collider:setUserData({collision_class = obj.type})
-                table.insert(stage.colliders, collider)
+                table.insert(self.colliders, collider)
             end
         end
         if obj.type == "enemy_spawn" then
@@ -189,7 +188,7 @@ function stage:update(dt, player, world)
 
     -- Mover colliders apenas se o estágio não terminou
     if not self.stage_finished then
-        for _, collider in ipairs(stage.colliders) do
+        for _, collider in ipairs(self.colliders) do
             local x, y = collider:getPosition()
             collider:setPosition(x - (dt * 10), y)
         end
@@ -360,6 +359,44 @@ function stage:draw()
     love.graphics.push()
     love.graphics.translate(self.map_offset, 0)
     love.graphics.pop()
+end
+
+local function destroy_collider(collider)
+    if collider and not collider:isDestroyed() then
+        collider:destroy()
+    end
+end
+
+function stage:leave()
+    -- Liberar texturas e shader imediatamente: o GC do Lua não enxerga a memória da GPU
+    for _, key in ipairs({'planet_img', 'boss_img', 'boss_mask', 'boss_shader'}) do
+        if self[key] then
+            self[key]:release()
+            self[key] = nil
+        end
+    end
+
+    for _, collider in ipairs(self.colliders or {}) do
+        destroy_collider(collider)
+    end
+    for _, piece in ipairs(self.boss_colliders or {}) do
+        destroy_collider(piece.collider)
+    end
+    for _, enemy in ipairs(self.enemies or {}) do
+        destroy_collider(enemy.collider)
+    end
+    for _, proj in ipairs(self.enemy_projectiles or {}) do
+        destroy_collider(proj.collider)
+    end
+
+    self.colliders = {}
+    self.boss_colliders = nil
+    self.boss_user_data = nil
+    self.enemies = {}
+    self.enemy_projectiles = {}
+    self.particles = {}
+    self.spawn_points = {}
+    self.map = nil
 end
 
 return stage

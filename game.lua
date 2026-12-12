@@ -359,6 +359,10 @@ function game:leave()
     -- Limpar callbacks de input
     input:clear_callbacks()
     -- Limpar referências para liberar memória
+    self.current_stage:leave()
+    if self.world then
+        self.world:destroy()
+    end
     self.world = nil
     self.player = nil
     self.score = 0

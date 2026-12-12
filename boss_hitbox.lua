@@ -1,6 +1,6 @@
 local BossHitbox = {}
 
-local SAMPLE_STEP = 8
+local SAMPLE_STEP = 3
 local SOLID_ALPHA = 0.1
 
 local function is_solid(mask_data, x, y)
