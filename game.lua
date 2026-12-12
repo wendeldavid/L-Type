@@ -73,13 +73,6 @@ game.beginContact = function(a, b, coll)
     local aClass = aUserData and aUserData.collision_class
     local bClass = bUserData and bUserData.collision_class
 
-    if (aClass == 'Player' and bClass == 'Enemy') or
-        (aClass == 'Enemy' and bClass == 'Player') then
-        -- Marcar para trocar para o estado de Game Over
-        game._switch_to_game_over = true
-        return
-    end
-
     if (aClass == 'EnemyProjectile' and bClass == 'Player') or
         (aClass == 'Player' and bClass == 'EnemyProjectile') then
         -- Lógica de colisão entre jogador e projétil inimigo
@@ -261,12 +254,6 @@ function game:update(dt)
         self._switch_to_finished = true
     end
 
-    -- Troca de estado (Game Over ou Finished) fora do callback
-    if self._switch_to_game_over then
-        self._switch_to_game_over = false
-        Gamestate.switch(game_over)
-        return
-    end
     if self._switch_to_finished then
         self._switch_to_finished = false
         Gamestate.switch(finished)
@@ -333,7 +320,6 @@ function game:leave()
     self.flash_timer = 0
     self.flash_count = 0
     self.flash_on = false
-    self._switch_to_game_over = nil
     self._switch_to_finished = nil
 end
 

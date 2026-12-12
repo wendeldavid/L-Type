@@ -63,6 +63,43 @@ function stage:enter(world)
             table.insert(self.spawn_points, {x = obj.x, y = obj.y, spawned = false})
         end
     end
+
+    self:load_boss()
+end
+
+function stage:load_boss()
+    local files = love.filesystem.getDirectoryItems("assets/boss")
+    local images = {}
+    for _, name in ipairs(files) do
+        local lower = name:lower()
+        if lower:match("%.jpe?g$") or lower:match("%.png$") then
+            table.insert(images, "assets/boss/" .. name)
+        end
+    end
+    if #images == 0 then return end
+
+    self.boss_img = love.graphics.newImage(images[math.random(#images)])
+
+    local map_height = self.map.height * self.map.tileheight
+    local anchor_x = nil
+    for _, obj in ipairs(self.map.layers["terrain_layer"].objects) do
+        if obj.type == "Terrain" and obj.shape == "rectangle" and obj.height >= map_height * 0.8 then
+            if not anchor_x or obj.x > anchor_x then
+                anchor_x = obj.x
+            end
+        end
+    end
+    if not anchor_x then return end
+
+    local image_height = self.boss_img:getHeight()
+    local image_width = self.boss_img:getWidth()
+    self.boss_scale = 1
+    if image_height > map_height then
+        self.boss_scale = map_height / image_height
+    end
+    local drawn_width = image_width * self.boss_scale
+    self.boss_x = anchor_x - drawn_width
+    self.boss_y = 0
 end
 
 function stage:update(dt, player, world)
@@ -209,6 +246,18 @@ function stage:draw()
 
     -- Desenhar o mapa com offset
     self.map:draw(self.map_offset, 0)
+
+    if self.boss_img and self.boss_x then
+        love.graphics.setColor(1, 1, 1, 1)
+        love.graphics.draw(
+            self.boss_img,
+            self.boss_x + self.map_offset,
+            self.boss_y,
+            0,
+            self.boss_scale,
+            self.boss_scale
+        )
+    end
 
     -- Desenhar planeta
     if self.planet_img and self.planet_x and self.planet_y then
