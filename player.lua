@@ -8,6 +8,41 @@ local CHARGE_PARTICLE_SPAWN_RADIUS_MIN = 20
 local CHARGE_PARTICLE_SPAWN_RADIUS_MAX = 40
 local CHARGE_PARTICLE_SPEED = 90
 local CHARGE_PARTICLE_ABSORB_DISTANCE = 2
+local CHARGE_DURATION = 3
+local CHARGE_SOUND_FREQ_START = 160
+local CHARGE_SOUND_FREQ_END = 880
+local CHARGE_SOUND_SAMPLE_RATE = 44100
+
+local charge_sound_data
+
+local function get_charge_sound_data()
+    if charge_sound_data then
+        return charge_sound_data
+    end
+
+    local sample_rate = CHARGE_SOUND_SAMPLE_RATE
+    local duration = CHARGE_DURATION
+    local sample_count = math.floor(sample_rate * duration)
+    local f0 = CHARGE_SOUND_FREQ_START
+    local f1 = CHARGE_SOUND_FREQ_END
+    local sound_data = love.sound.newSoundData(sample_count, sample_rate, 16, 1)
+
+    for i = 0, sample_count - 1 do
+        local t = i / sample_rate
+        local progress = t / duration
+        local phase = 2 * math.pi * (f0 * t + (f1 - f0) / (2 * duration) * t * t)
+        local wave = (
+            math.sin(phase)
+            + 0.35 * math.sin(phase * 2)
+            + 0.15 * math.sin(phase * 3)
+        ) / 1.5
+        local amplitude = 0.25 + 0.7 * progress
+        sound_data:setSample(i, wave * amplitude)
+    end
+
+    charge_sound_data = sound_data
+    return charge_sound_data
+end
 
 local Player = {}
 Player.__index = Player
@@ -19,6 +54,8 @@ function Player:new(world, x, y)
     obj.shoot_sound:setVolume(options.sfx_volume)
     obj.charged_shoot_sound = love.audio.newSource('assets/sound/laser-zap-90575.mp3', 'static')
     obj.charged_shoot_sound:setVolume(options.sfx_volume)
+    obj.charge_sound = love.audio.newSource(get_charge_sound_data(), 'static')
+    obj.charge_sound:setVolume(options.sfx_volume)
     obj.lives = 3
     obj.collider = world:newBSGRectangleCollider(x, y, 48, 48, 10)
     obj.collider:setType('dynamic')
@@ -159,7 +196,8 @@ function Player:updateCharging(dt)
             end
         end
 
-        if self.charge_timer >= 3 then
+        if self.charge_timer >= CHARGE_DURATION then
+            self:stop_charge_sound()
             self:shoot(true)
             input:stop_vibration()
             self.charging = false
@@ -316,13 +354,42 @@ function Player:showRepellerOnCollision()
     self.repeller_timer = 2
 end
 
+function Player:start_charge_sound()
+    if not self.charge_sound then
+        return
+    end
+    self.charge_sound:stop()
+    self.charge_sound:seek(0)
+    self.charge_sound:play()
+end
+
+function Player:stop_charge_sound()
+    if self.charge_sound then
+        self.charge_sound:stop()
+    end
+end
+
+function Player:pause_charge_sound()
+    if self.charge_sound and self.charge_sound:isPlaying() then
+        self.charge_sound:pause()
+    end
+end
+
+function Player:resume_charge_sound()
+    if self.charging and self.charge_sound then
+        self.charge_sound:play()
+    end
+end
+
 function Player:fireDown()
     self.charging = true
     self.charge_timer = 0
     self.charge_ready = false
+    self:start_charge_sound()
 end
 
 function Player:fireUp()
+    self:stop_charge_sound()
     if self.charging then
         self:shoot(false)
     end

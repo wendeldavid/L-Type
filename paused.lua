@@ -9,7 +9,11 @@ function paused:draw()
     love.graphics.printf("Game Paused\nPress '" .. resume_key .. "' to Resume", 0, 480 / 2 - 20, 640, 'center')
 end
 
-function paused:enter()
+function paused:enter(previous)
+    if previous and previous.player then
+        previous.player:pause_charge_sound()
+    end
+
     -- Limpar callbacks do jogo para não processar ações em pause
     input:clear_callbacks()
 

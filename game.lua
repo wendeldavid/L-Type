@@ -193,6 +193,7 @@ function game:resume()
     self:setup_input_callbacks()
     if self.player then
         self.player:setup_input_callbacks()
+        self.player:resume_charge_sound()
     end
 end
 
@@ -290,6 +291,9 @@ end
 function game:leave()
     if music and music:isPlaying() then
         music:stop()
+    end
+    if self.player then
+        self.player:stop_charge_sound()
     end
     -- Limpar callbacks de input
     input:clear_callbacks()
