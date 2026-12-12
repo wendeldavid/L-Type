@@ -115,7 +115,7 @@ function Player:shoot(isCharged)
         projectile.collider = self.world:newCircleCollider(px + 15, py, projectile.radius)
         projectile.collider:setType('dynamic')
         projectile.collider:setCollisionClass('PlayerProjectile')
-        projectile.collider:setUserData({collision_class = 'PlayerProjectile'})
+        projectile.collider:setUserData({collision_class = 'PlayerProjectile', charged = true})
     else
         projectile = {
             x = px + 15,
@@ -125,7 +125,7 @@ function Player:shoot(isCharged)
         projectile.collider = self.world:newRectangleCollider(px + 15, py, 10, 4)
         projectile.collider:setType('dynamic')
         projectile.collider:setCollisionClass('PlayerProjectile')
-        projectile.collider:setUserData({collision_class = 'PlayerProjectile'})
+        projectile.collider:setUserData({collision_class = 'PlayerProjectile', charged = false})
     end
     table.insert(self.projectiles, projectile)
 end

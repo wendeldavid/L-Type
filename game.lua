@@ -51,6 +51,7 @@ function game:enter()
     self.world:addCollisionClass('ReflectedEnemyProjectile', {ignores = {'EnemyProjectile', 'PlayerProjectile', 'ReflectedEnemyProjectile'}})
     self.world:addCollisionClass('Repeller', {ignores = {'Player', 'PlayerProjectile'}})
     self.world:addCollisionClass('Terrain')
+    self.world:addCollisionClass('Boss', {ignores = {'Enemy', 'EnemyProjectile', 'Player', 'Terrain'}})
 
     self.player = Player:new(self.world, 50, 480/2 - 15)
 
@@ -126,6 +127,25 @@ game.beginContact = function(a, b, coll)
         return
     end
 
+    if (aClass == 'PlayerProjectile' and bClass == 'Boss') or
+        (aClass == 'Boss' and bClass == 'PlayerProjectile') then
+        local boss_ud = (aClass == 'Boss') and aUserData or bUserData
+        local projectile = (aClass == 'PlayerProjectile') and a or b
+        local projectile_ud = (aClass == 'PlayerProjectile') and aUserData or bUserData
+        local damage = (projectile_ud and projectile_ud.charged) and 10 or 2
+        game.apply_boss_damage(boss_ud, damage, projectile, projectile_ud)
+        return
+    end
+
+    if (aClass == 'ReflectedEnemyProjectile' and bClass == 'Boss') or
+        (aClass == 'Boss' and bClass == 'ReflectedEnemyProjectile') then
+        local boss_ud = (aClass == 'Boss') and aUserData or bUserData
+        local projectile = (aClass == 'ReflectedEnemyProjectile') and a or b
+        local projectile_ud = (aClass == 'ReflectedEnemyProjectile') and aUserData or bUserData
+        game.apply_boss_damage(boss_ud, 1, projectile, projectile_ud)
+        return
+    end
+
     local a_is_projectile = aClass == 'EnemyProjectile' or aClass == 'PlayerProjectile'
     local b_is_projectile = bClass == 'EnemyProjectile' or bClass == 'PlayerProjectile'
     if (a_is_projectile and bClass == 'Terrain') or (aClass == 'Terrain' and b_is_projectile) then
@@ -153,6 +173,7 @@ game.beginContact = function(a, b, coll)
             or nil
         if projectile_ud then
             projectile_ud.rebounded = true
+            projectile_ud.collision_class = 'ReflectedEnemyProjectile'
             if projectile_ud.collider and projectile_ud.collider.setCollisionClass then
                 projectile_ud.collider:setCollisionClass('ReflectedEnemyProjectile')
             end
@@ -194,6 +215,26 @@ game.beginContact = function(a, b, coll)
     end
 
     -- print(aClass, bClass)
+end
+
+function game.apply_boss_damage(boss_ud, damage, projectile, projectile_ud)
+    if not boss_ud or boss_ud.defeated then
+        return
+    end
+
+    boss_ud.health = math.max(0, (boss_ud.health or 0) - damage)
+    if projectile and projectile_ud and type(projectile.setUserData) == 'function' then
+        projectile_ud._to_destroy = true
+        projectile:setUserData(projectile_ud)
+    end
+
+    if boss_ud.health <= 0 then
+        boss_ud.defeated = true
+        local boss_stage = boss_ud.stage
+        if boss_stage then
+            boss_stage.boss_defeated = true
+        end
+    end
 end
 
 -- Configurar callbacks de input para o jogo
@@ -261,12 +302,20 @@ function game:draw()
 
     self.current_stage:draw()
 
-    -- Exibir score
+    -- Exibir score e vida do boss no topo direito
     love.graphics.setColor(1, 1, 1)
     local scoreText = 'Score: ' .. tostring(self.score)
     local sw = love.graphics.getWidth()
     local fw = love.graphics.getFont():getWidth(scoreText)
-    love.graphics.print(scoreText, sw - fw - 10, 10)
+    local score_x = sw - fw - 10
+    love.graphics.print(scoreText, score_x, 10)
+
+    local boss_health = self.current_stage and self.current_stage.boss_health
+    if boss_health ~= nil then
+        local bossText = 'Boss: ' .. tostring(boss_health)
+        local boss_w = love.graphics.getFont():getWidth(bossText)
+        love.graphics.print(bossText, score_x - boss_w - 16, 10)
+    end
 
     self.player:draw()
 

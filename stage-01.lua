@@ -64,10 +64,10 @@ function stage:enter(world)
         end
     end
 
-    self:load_boss()
+    self:load_boss(world)
 end
 
-function stage:load_boss()
+function stage:load_boss(world)
     local files = love.filesystem.getDirectoryItems("assets/boss")
     local images = {}
     for _, name in ipairs(files) do
@@ -98,8 +98,25 @@ function stage:load_boss()
         self.boss_scale = map_height / image_height
     end
     local drawn_width = image_width * self.boss_scale
+    local drawn_height = image_height * self.boss_scale
     self.boss_x = anchor_x - drawn_width
     self.boss_y = 0
+    self.boss_w = drawn_width
+    self.boss_h = drawn_height
+    self.boss_health = 50
+    self.boss_defeated = false
+
+    if not world then return end
+
+    self.boss_collider = world:newRectangleCollider(self.boss_x, self.boss_y, drawn_width, drawn_height)
+    self.boss_collider:setType('static')
+    self.boss_collider:setCollisionClass('Boss')
+    self.boss_collider:setUserData({
+        collision_class = 'Boss',
+        health = self.boss_health,
+        defeated = false,
+        stage = self
+    })
 end
 
 function stage:update(dt, player, world)
@@ -151,6 +168,24 @@ function stage:update(dt, player, world)
         for _, collider in ipairs(stage.colliders) do
             local x, y = collider:getPosition()
             collider:setPosition(x - (dt * 10), y)
+        end
+    end
+
+    if self.boss_collider and not self.boss_collider:isDestroyed() then
+        local boss_ud = self.boss_collider:getUserData()
+        if boss_ud and boss_ud.defeated then
+            self.boss_defeated = true
+            self.boss_health = 0
+            self.boss_collider:destroy()
+            self.boss_collider = nil
+        else
+            self.boss_collider:setPosition(
+                self.boss_x + self.map_offset + self.boss_w / 2,
+                self.boss_y + self.boss_h / 2
+            )
+            if boss_ud then
+                self.boss_health = boss_ud.health
+            end
         end
     end
 
@@ -258,7 +293,7 @@ function stage:draw()
     -- Desenhar o mapa com offset
     self.map:draw(self.map_offset, 0)
 
-    if self.boss_img and self.boss_x then
+    if self.boss_img and self.boss_x and not self.boss_defeated then
         love.graphics.setColor(1, 1, 1, 1)
         love.graphics.draw(
             self.boss_img,
