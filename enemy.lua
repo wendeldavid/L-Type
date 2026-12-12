@@ -44,10 +44,13 @@ function Enemy:shootAtPlayer(player)
     local px, py = player.collider:getPosition()
     local dx, dy = px - ex, py - ey
     local dist = math.sqrt(dx*dx + dy*dy)
-    local speed = 80
+    local speed = 100
     local vx, vy = (dx/dist)*speed, (dy/dist)*speed
+    local spawn_offset = 40
+    local sx = ex + (dx / dist) * spawn_offset
+    local sy = ey + (dy / dist) * spawn_offset
 
-    local projectile = EnemyProjectile:new(self.collider.world, ex, ey, vx, vy)
+    local projectile = EnemyProjectile:new(self.collider.world, sx, sy, vx, vy)
     return projectile
 end
 

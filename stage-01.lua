@@ -47,12 +47,14 @@ function stage:enter(world)
                 local collider = world:newPolygonCollider(vertices)
                 collider:setType("static")
                 collider:setCollisionClass(obj.type)
+                collider:setUserData({collision_class = obj.type})
                 table.insert(stage.colliders, collider)
             end
             if obj.shape == "rectangle" then
                 local collider = world:newRectangleCollider(obj.x, obj.y, obj.width, obj.height)
                 collider:setType("static")
                 collider:setCollisionClass(obj.type)
+                collider:setUserData({collision_class = obj.type})
                 table.insert(stage.colliders, collider)
             end
         end
@@ -120,7 +122,13 @@ function stage:update(dt, player, world)
         local enemy_idx = 1
         while enemy_idx <= #self.enemies do
             local enemy = self.enemies[enemy_idx]
-            if enemy.collider and enemy.collider:isDestroyed() then
+            if enemy.collider and not enemy.collider:isDestroyed() then
+                local enemy_ud = enemy.collider:getUserData()
+                if enemy_ud and enemy_ud._to_destroy then
+                    enemy.collider:destroy()
+                end
+            end
+            if not enemy.collider or enemy.collider:isDestroyed() then
                 table.remove(self.enemies, enemy_idx)
             else
                 enemy.shoot_timer = (enemy.shoot_timer or 0) + dt

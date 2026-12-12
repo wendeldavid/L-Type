@@ -49,6 +49,7 @@ function game:enter()
     self.world:addCollisionClass('Enemy', {ignores = {'Enemy'}})
     self.world:addCollisionClass('PlayerProjectile', {ignores = {'Player'}})
     self.world:addCollisionClass('EnemyProjectile', {ignores = {'Enemy', 'EnemyProjectile', 'PlayerProjectile'}})
+    self.world:addCollisionClass('ReflectedEnemyProjectile', {ignores = {'EnemyProjectile', 'PlayerProjectile', 'ReflectedEnemyProjectile'}})
     self.world:addCollisionClass('Repeller', {ignores = {'Player', 'PlayerProjectile'}})
     self.world:addCollisionClass('Terrain')
 
@@ -113,18 +114,34 @@ game.beginContact = function(a, b, coll)
         return
     end
 
-    -- Detectar colisão entre projétil inimigo e terreno
-    if (aClass == 'EnemyProjectile' and bClass == 'Terrain') or
-        (aClass == 'Terrain' and bClass == 'EnemyProjectile') then
-        -- Marcar projétil inimigo para destruição ao colidir com terreno
-        if aClass == 'EnemyProjectile' and a and type(a.getUserData) == 'function' then
-            local ud = a:getUserData() or {}
+    if (aClass == 'EnemyProjectile' and bClass == 'Enemy') or
+        (aClass == 'Enemy' and bClass == 'EnemyProjectile') then
+        local projectile_ud = (aClass == 'EnemyProjectile') and aUserData or bUserData
+        if not (projectile_ud and projectile_ud.rebounded) then
+            return
+        end
+
+        if aUserData then
+            aUserData._to_destroy = true
+            a:setUserData(aUserData)
+        end
+        if bUserData then
+            bUserData._to_destroy = true
+            b:setUserData(bUserData)
+        end
+
+        game.score = game.score + 1
+        return
+    end
+
+    local a_is_projectile = aClass == 'EnemyProjectile' or aClass == 'PlayerProjectile'
+    local b_is_projectile = bClass == 'EnemyProjectile' or bClass == 'PlayerProjectile'
+    if (a_is_projectile and bClass == 'Terrain') or (aClass == 'Terrain' and b_is_projectile) then
+        local projectile = a_is_projectile and a or b
+        if projectile and type(projectile.getUserData) == 'function' then
+            local ud = projectile:getUserData() or {}
             ud._to_destroy = true
-            a:setUserData(ud)
-        elseif bClass == 'EnemyProjectile' and b and type(b.getUserData) == 'function' then
-            local ud = b:getUserData() or {}
-            ud._to_destroy = true
-            b:setUserData(ud)
+            projectile:setUserData(ud)
         end
         return
     end
@@ -137,6 +154,17 @@ game.beginContact = function(a, b, coll)
 
         if repellerUserData and repellerUserData.parent and repellerUserData.parent.showRepellerOnCollision then
             repellerUserData.parent:showRepellerOnCollision()
+        end
+
+        local projectile_ud = projectileCollider and type(projectileCollider.getUserData) == 'function'
+            and (projectileCollider:getUserData() or {})
+            or nil
+        if projectile_ud then
+            projectile_ud.rebounded = true
+            if projectile_ud.collider and projectile_ud.collider.setCollisionClass then
+                projectile_ud.collider:setCollisionClass('ReflectedEnemyProjectile')
+            end
+            projectileCollider:setUserData(projectile_ud)
         end
 
         -- Aplicar força de repulsão ao projétil

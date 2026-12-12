@@ -170,10 +170,16 @@ function Player:updatePlayerProjectiles(dt)
     for i = #self.projectiles, 1, -1 do
         local proj = self.projectiles[i]
         if proj.collider and not proj.collider:isDestroyed() then
-            proj.collider:setX(proj.collider:getX() + proj.speed * dt)
-            if proj.collider:getX() > 640 then
+            local ud = proj.collider:getUserData()
+            if ud and ud._to_destroy then
                 proj.collider:destroy()
                 table.remove(self.projectiles, i)
+            else
+                proj.collider:setX(proj.collider:getX() + proj.speed * dt)
+                if proj.collider:getX() > 640 then
+                    proj.collider:destroy()
+                    table.remove(self.projectiles, i)
+                end
             end
         else
             table.remove(self.projectiles, i)

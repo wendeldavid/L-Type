@@ -7,7 +7,11 @@ function EnemyProjectile:new(world, x, y, vx, vy)
     obj.collider:setType('dynamic')
     obj.collider:setFixedRotation(false) -- Permitir rotação para ricochete
     obj.collider:setCollisionClass('EnemyProjectile')
-    obj.collider:setUserData({collision_class = 'EnemyProjectile'})
+    obj.collider:setUserData({
+        collision_class = 'EnemyProjectile',
+        collider = obj.collider,
+        rebounded = false
+    })
     obj.collider:setRestitution(0.8) -- Aumentar restituição para melhor ricochete
     obj.collider:setLinearDamping(0.05) -- Reduzir amortecimento linear para manter movimento
     obj.collider:setAngularDamping(0.3) -- Reduzir amortecimento angular para rotação
