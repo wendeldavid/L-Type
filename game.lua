@@ -141,7 +141,7 @@ game.beginContact = function(a, b, coll)
         local boss_ud = (aClass == 'Boss') and aUserData or bUserData
         local projectile = (aClass == 'PlayerProjectile') and a or b
         local projectile_ud = (aClass == 'PlayerProjectile') and aUserData or bUserData
-        local damage = (projectile_ud and projectile_ud.charged) and 10 or 2
+        local damage = (projectile_ud and projectile_ud.damage) or 2
         game.apply_boss_damage(boss_ud, damage, projectile, projectile_ud)
         return
     end

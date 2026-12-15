@@ -9,11 +9,24 @@ local CHARGE_PARTICLE_SPAWN_RADIUS_MAX = 40
 local CHARGE_PARTICLE_SPEED = 90
 local CHARGE_PARTICLE_ABSORB_DISTANCE = 2
 local CHARGE_DURATION = 3
+local CHARGE_MID_MIN_DURATION = 0.5
 local CHARGE_SOUND_FREQ_START = 160
 local CHARGE_SOUND_FREQ_END = 880
 local CHARGE_SOUND_SAMPLE_RATE = 44100
+local MID_SHOT_WIDTH = 52
+local MID_SHOT_HEIGHT = 12
+local MID_SHOT_SPEED = 400
+local MID_SHOT_SOUND_DURATION = 0.18
+local MID_SHOT_SOUND_FREQ_START = 700
+local MID_SHOT_SOUND_FREQ_END = 300
+local SHOT_DAMAGE = {
+    normal = 2,
+    mid = 5,
+    charged = 10
+}
 
 local charge_sound_data
+local mid_shoot_sound_data
 
 local function get_charge_sound_data()
     if charge_sound_data then
@@ -44,6 +57,29 @@ local function get_charge_sound_data()
     return charge_sound_data
 end
 
+local function get_mid_shoot_sound_data()
+    if mid_shoot_sound_data then
+        return mid_shoot_sound_data
+    end
+
+    local sample_rate = CHARGE_SOUND_SAMPLE_RATE
+    local duration = MID_SHOT_SOUND_DURATION
+    local sample_count = math.floor(sample_rate * duration)
+    local f0 = MID_SHOT_SOUND_FREQ_START
+    local f1 = MID_SHOT_SOUND_FREQ_END
+    local sound_data = love.sound.newSoundData(sample_count, sample_rate, 16, 1)
+
+    for i = 0, sample_count - 1 do
+        local t = i / sample_rate
+        local phase = 2 * math.pi * (f0 * t + (f1 - f0) / (2 * duration) * t * t)
+        local amplitude = 0.8 * (1 - t / duration)
+        sound_data:setSample(i, math.sin(phase) * amplitude)
+    end
+
+    mid_shoot_sound_data = sound_data
+    return mid_shoot_sound_data
+end
+
 local Player = {}
 Player.__index = Player
 
@@ -54,6 +90,8 @@ function Player:new(world, x, y)
     obj.shoot_sound:setVolume(options.sfx_volume)
     obj.charged_shoot_sound = love.audio.newSource('assets/sound/laser-zap-90575.mp3', 'static')
     obj.charged_shoot_sound:setVolume(options.sfx_volume)
+    obj.mid_shoot_sound = love.audio.newSource(get_mid_shoot_sound_data(), 'static')
+    obj.mid_shoot_sound:setVolume(options.sfx_volume)
     obj.charge_sound = love.audio.newSource(get_charge_sound_data(), 'static')
     obj.charge_sound:setVolume(options.sfx_volume)
     obj.lives = 3
@@ -90,21 +128,22 @@ function Player:new(world, x, y)
     return obj
 end
 
-function Player:shoot(isCharged)
-    if isCharged then
-        if self.charged_shoot_sound then
-            self.charged_shoot_sound:stop()
-            self.charged_shoot_sound:play()
-        end
-    else
-        if self.shoot_sound then
-            self.shoot_sound:stop()
-            self.shoot_sound:play()
-        end
+-- shot_type: 'normal', 'mid' ou 'charged'
+function Player:shoot(shot_type)
+    local sound = self.shoot_sound
+    if shot_type == 'charged' then
+        sound = self.charged_shoot_sound
+    elseif shot_type == 'mid' then
+        sound = self.mid_shoot_sound
     end
+    if sound then
+        sound:stop()
+        sound:play()
+    end
+
     local px, py = self.collider:getPosition()
     local projectile
-    if isCharged then
+    if shot_type == 'charged' then
         projectile = {
             x = px + 15,
             y = py,
@@ -113,9 +152,16 @@ function Player:shoot(isCharged)
             radius = 18
         }
         projectile.collider = self.world:newCircleCollider(px + 15, py, projectile.radius)
-        projectile.collider:setType('dynamic')
-        projectile.collider:setCollisionClass('PlayerProjectile')
-        projectile.collider:setUserData({collision_class = 'PlayerProjectile', charged = true})
+    elseif shot_type == 'mid' then
+        projectile = {
+            x = px + 15,
+            y = py,
+            speed = MID_SHOT_SPEED,
+            mid = true
+        }
+        projectile.collider = self.world:newRectangleCollider(
+            px + 15, py - MID_SHOT_HEIGHT / 2, MID_SHOT_WIDTH, MID_SHOT_HEIGHT
+        )
     else
         projectile = {
             x = px + 15,
@@ -123,10 +169,14 @@ function Player:shoot(isCharged)
             speed = 300
         }
         projectile.collider = self.world:newRectangleCollider(px + 15, py, 10, 4)
-        projectile.collider:setType('dynamic')
-        projectile.collider:setCollisionClass('PlayerProjectile')
-        projectile.collider:setUserData({collision_class = 'PlayerProjectile', charged = false})
     end
+    projectile.collider:setType('dynamic')
+    projectile.collider:setCollisionClass('PlayerProjectile')
+    projectile.collider:setUserData({
+        collision_class = 'PlayerProjectile',
+        charged = shot_type == 'charged',
+        damage = SHOT_DAMAGE[shot_type] or SHOT_DAMAGE.normal
+    })
     table.insert(self.projectiles, projectile)
 end
 
@@ -194,7 +244,7 @@ function Player:updateCharging(dt)
         self.charge_vibration_delay = self.charge_vibration_delay - dt
         self:updateChargeParticles(dt)
 
-        if self.charge_timer >= 0.5 then
+        if self.charge_timer >= CHARGE_MID_MIN_DURATION then
             self.charge_vibration_timer = self.charge_vibration_timer - dt
             if self.charge_vibration_timer <= 0 then
                 input:vibrate(0.15, 0.5, 0.5)
@@ -204,7 +254,7 @@ function Player:updateCharging(dt)
 
         if self.charge_timer >= CHARGE_DURATION then
             self:stop_charge_sound()
-            self:shoot(true)
+            self:shoot('charged')
             input:stop_vibration()
             self.charging = false
             self.charge_timer = 0
@@ -328,6 +378,12 @@ function Player:draw()
                 love.graphics.setLineWidth(2)
                 love.graphics.circle('line', x, y, r)
                 love.graphics.setLineWidth(1)
+            elseif proj.mid then
+                local rx, ry = MID_SHOT_WIDTH / 2, MID_SHOT_HEIGHT / 2
+                love.graphics.setColor(0, 1, 1)
+                love.graphics.ellipse('fill', x, y, rx, ry)
+                love.graphics.setColor(1, 1, 1)
+                love.graphics.ellipse('fill', x + rx * 0.2, y, rx * 0.55, ry * 0.45)
             else
                 love.graphics.setColor(1, 0.7, 0)
                 love.graphics.rectangle('fill', x, y - 2, 10, 4)
@@ -397,7 +453,8 @@ end
 function Player:fireUp()
     self:stop_charge_sound()
     if self.charging then
-        self:shoot(false)
+        local shot_type = self.charge_timer >= CHARGE_MID_MIN_DURATION and 'mid' or 'normal'
+        self:shoot(shot_type)
     end
     input:stop_vibration()
     self.charging = false
