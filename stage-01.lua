@@ -3,6 +3,7 @@ local sti = require("libs.Simple-Tiled-Implementation.sti.init")
 
 local Enemy = require 'enemy'
 local BossHitbox = require 'boss_hitbox'
+local BossAttack = require 'boss_attack'
 local alpha_mask_code = require 'shaders.alpha_mask'
 
 local stage = {}
@@ -140,6 +141,8 @@ function stage:load_boss(world)
         self.boss_user_data
     )
     mask_data:release()
+
+    self.boss_attack = BossAttack:new(world, self.boss_colliders)
 end
 
 function stage:update(dt, player, world)
@@ -205,6 +208,10 @@ function stage:update(dt, player, world)
                 end
             end
             self.boss_colliders = nil
+            if self.boss_attack then
+                self.boss_attack:stop()
+                self.boss_attack = nil
+            end
         else
             local origin_x = self.boss_x + self.map_offset
             for _, piece in ipairs(self.boss_colliders) do
@@ -214,6 +221,9 @@ function stage:update(dt, player, world)
             end
             if boss_ud then
                 self.boss_health = boss_ud.health
+            end
+            if self.boss_attack then
+                self.boss_attack:update(dt, origin_x, self.boss_y, player, self.enemy_projectiles)
             end
         end
     end
@@ -374,6 +384,11 @@ function stage:leave()
             self[key]:release()
             self[key] = nil
         end
+    end
+
+    if self.boss_attack then
+        self.boss_attack:stop()
+        self.boss_attack = nil
     end
 
     for _, collider in ipairs(self.colliders or {}) do

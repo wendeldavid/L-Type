@@ -41,6 +41,15 @@ function game.start_flash(r, g, b)
     game.flash_color = {r, g, b}
 end
 
+-- O windfield cria duas fixtures por collider: a principal guarda a tabela do jogo
+-- e o sensor interno guarda o próprio collider. Devolve sempre a tabela do jogo.
+local function game_data(user_data)
+    if user_data and type(user_data.getUserData) == 'function' then
+        return user_data:getUserData()
+    end
+    return user_data
+end
+
 function game:enter()
     self.fpsFont = love.graphics.newFont(28)
     if music and music:isPlaying() then
@@ -106,6 +115,17 @@ game.beginContact = function(a, b, coll)
     -- Exemplo: detectar colisão entre projétil do jogador e inimigo
     if (aClass == 'PlayerProjectile' and bClass == 'Enemy') or
         (aClass == 'Enemy' and bClass == 'PlayerProjectile') then
+        -- O tiro carregado completo atravessa: destrói o inimigo e segue em frente
+        local projectile_data = game_data((aClass == 'PlayerProjectile') and aUserData or bUserData)
+        if projectile_data and projectile_data.charged then
+            local enemy_data = game_data((aClass == 'Enemy') and aUserData or bUserData)
+            if enemy_data and not enemy_data._to_destroy then
+                enemy_data._to_destroy = true
+                game.score = game.score + 1
+            end
+            return
+        end
+
         -- Marcar ambos para destruição, ou lidar com lógica de dano
         aUserData:destroy()
         bUserData:destroy()
@@ -142,6 +162,18 @@ game.beginContact = function(a, b, coll)
         local projectile = (aClass == 'PlayerProjectile') and a or b
         local projectile_ud = (aClass == 'PlayerProjectile') and aUserData or bUserData
         local damage = (projectile_ud and projectile_ud.damage) or 2
+
+        -- O tiro carregado completo atravessa a silhueta, que tem muitas peças:
+        -- o dano vale uma única vez por tiro e o projétil não é destruído
+        local projectile_data = game_data(projectile_ud)
+        if projectile_data and projectile_data.charged then
+            if not projectile_data.hit_boss then
+                projectile_data.hit_boss = true
+                game.apply_boss_damage(game_data(boss_ud), projectile_data.damage or damage)
+            end
+            return
+        end
+
         game.apply_boss_damage(boss_ud, damage, projectile, projectile_ud)
         return
     end

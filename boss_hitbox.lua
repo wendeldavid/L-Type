@@ -101,7 +101,9 @@ function BossHitbox.build(world, mask_data, origin_x, origin_y, scale, user_data
         table.insert(pieces, {
             collider = collider,
             local_cx = pixel_x * scale + draw_w / 2,
-            local_cy = pixel_y * scale + draw_h / 2
+            local_cy = pixel_y * scale + draw_h / 2,
+            width = draw_w,
+            height = draw_h
         })
     end
 

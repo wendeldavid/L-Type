@@ -187,6 +187,11 @@ function Player:shoot(shot_type)
             radius = 18
         }
         projectile.collider = self.world:newCircleCollider(px + 15, py, projectile.radius)
+        -- Sensor: registra o contato sem ser desviado nem empurrar o que atravessa
+        projectile.collider:setSensor(true)
+        -- O tiro é movido por setX e fica com velocidade zero; o Box2D o faria dormir
+        -- em meio segundo e, sendo sensor, nenhum contato novo o acordaria
+        projectile.collider:setSleepingAllowed(false)
     elseif shot_type == 'mid' then
         projectile = {
             x = px + 15,
