@@ -24,6 +24,7 @@ local MID_SHOT_SPEED = 400
 local MID_SHOT_SOUND_DURATION = 0.18
 local MID_SHOT_SOUND_FREQ_START = 700
 local MID_SHOT_SOUND_FREQ_END = 300
+local MAX_NORMAL_SHOTS = 3
 local SHOT_DAMAGE = {
     normal = 2,
     mid = 5,
@@ -163,8 +164,26 @@ function Player:new(world, x, y)
     return obj
 end
 
+function Player:count_normal_shots()
+    local count = 0
+    for _, proj in ipairs(self.projectiles) do
+        local is_normal = not proj.charged and not proj.mid
+        if is_normal and proj.collider and not proj.collider:isDestroyed() then
+            count = count + 1
+        end
+    end
+    return count
+end
+
 -- shot_type: 'normal', 'mid' ou 'charged'
 function Player:shoot(shot_type)
+    -- O limite vale só para o tiro padrão: meia carga e carga completa
+    -- precisam continuar disponíveis mesmo com a tela cheia de tiros padrão
+    local is_normal = shot_type ~= 'charged' and shot_type ~= 'mid'
+    if is_normal and self:count_normal_shots() >= MAX_NORMAL_SHOTS then
+        return
+    end
+
     local sound = self.shoot_sound
     if shot_type == 'charged' then
         sound = self.charged_shoot_sound
