@@ -1,5 +1,6 @@
 local Timer = require 'libs.hump.timer'
 local EnemyProjectile = require 'enemy_projectile'
+local BossLaser = require 'boss_laser'
 
 local SCREEN_WIDTH = 640
 local SCREEN_HEIGHT = 480
@@ -29,6 +30,14 @@ local SCATTER_SPEED_MIN = 60
 local SCATTER_SPEED_MAX = 140
 local SCATTER_SPAWN_ATTEMPTS = 8
 
+-- Chance de o laser entrar em cada pausa entre duas ondas
+local LASER_CHANCE = 0.35
+-- Faixa do topo e da base da tela onde o centro do feixe nunca é sorteado
+local LASER_EDGE_MARGIN = 0.1
+-- A máscara do boss tem pontos soltos fora do corpo; peças mais estreitas que isso
+-- não servem de origem, senão o feixe nasceria de um ponto flutuando no vazio
+local LASER_MIN_PIECE_WIDTH = 24
+
 local PATTERNS = {'fan', 'aimed', 'scatter'}
 
 local function random_between(min, max)
@@ -50,10 +59,11 @@ end
 local BossAttack = {}
 BossAttack.__index = BossAttack
 
-function BossAttack:new(world, pieces)
+function BossAttack:new(world, pieces, on_player_hit)
     local obj = setmetatable({}, self)
     obj.world = world
     obj.pieces = pieces
+    obj.laser = BossLaser:new(on_player_hit)
     obj.timer = Timer.new()
     obj.started = false
     obj.origin_x = 0
@@ -241,15 +251,61 @@ function BossAttack:fire_wave(pattern, wait)
     end
 end
 
+-- Borda esquerda, em coordenada local do boss, da parte da silhueta que está na tela.
+-- Prefere as peças que cruzam a altura y; se nenhuma cruza, vale a borda de toda a silhueta.
+function BossAttack:laser_local_x(y)
+    local min_x = SPAWN_MARGIN - self.origin_x
+    local max_x = SCREEN_WIDTH - SPAWN_MARGIN - self.origin_x
+    local local_y = y - self.origin_y
+    local row_left, silhouette_left
+    for _, piece in ipairs(self.pieces) do
+        local left = math.max(piece.local_cx - piece.width / 2, min_x)
+        local right = math.min(piece.local_cx + piece.width / 2, max_x)
+        if piece.width >= LASER_MIN_PIECE_WIDTH and right > left then
+            if not silhouette_left or left < silhouette_left then
+                silhouette_left = left
+            end
+            local crosses_row = math.abs(local_y - piece.local_cy) <= piece.height / 2
+            if crosses_row and (not row_left or left < row_left) then
+                row_left = left
+            end
+        end
+    end
+    return row_left or silhouette_left
+end
+
+-- Devolve false quando o boss ainda não tem de onde disparar
+function BossAttack:fire_laser(wait)
+    local y = random_between(SCREEN_HEIGHT * LASER_EDGE_MARGIN, SCREEN_HEIGHT * (1 - LASER_EDGE_MARGIN))
+    local local_x = self:laser_local_x(y)
+    if not local_x then
+        return false
+    end
+
+    self.laser:start_charge(local_x, y)
+    wait(BossLaser.CHARGE_DURATION)
+    self.laser:start_beam()
+    wait(BossLaser.BEAM_DURATION)
+    self.laser:end_beam()
+    return true
+end
+
 function BossAttack:start_cycle()
     self.timer:script(function(wait)
         wait(FIRST_ATTACK_DELAY)
         while true do
             local patterns = shuffled_patterns()
+            local laser_fired = false
             for index, pattern in ipairs(patterns) do
                 self:fire_wave(pattern, wait)
                 if index < #patterns then
                     wait(random_between(WAVE_DELAY_MIN, WAVE_DELAY_MAX))
+                    if not laser_fired and love.math.random() < LASER_CHANCE then
+                        laser_fired = self:fire_laser(wait)
+                        if laser_fired then
+                            wait(random_between(WAVE_DELAY_MIN, WAVE_DELAY_MAX))
+                        end
+                    end
                 end
             end
             wait(random_between(ATTACK_DELAY_MIN, ATTACK_DELAY_MAX))
@@ -277,12 +333,35 @@ function BossAttack:update(dt, origin_x, origin_y, player, projectiles)
     end
 
     self.timer:update(dt)
+    self.laser:update(dt, origin_x, player)
+end
+
+function BossAttack:draw()
+    if self.laser then
+        self.laser:draw()
+    end
+end
+
+function BossAttack:pause()
+    if self.laser then
+        self.laser:pause()
+    end
+end
+
+function BossAttack:resume()
+    if self.laser then
+        self.laser:resume()
+    end
 end
 
 function BossAttack:stop()
     if self.timer then
         self.timer:clear()
     end
+    if self.laser then
+        self.laser:stop()
+    end
+    self.laser = nil
     self.timer = nil
     self.world = nil
     self.pieces = nil

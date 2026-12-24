@@ -6,9 +6,11 @@ local BossHitbox = require 'boss_hitbox'
 local BossAttack = require 'boss_attack'
 local alpha_mask_code = require 'shaders.alpha_mask'
 
+local ENDGAME_DELAY = 4
+
 local stage = {}
 
-function stage:enter(world)
+function stage:enter(world, on_player_hit)
 	self.map = sti("assets/stages/stg-01.lua")
     self.colliders = {}
 
@@ -18,6 +20,8 @@ function stage:enter(world)
     self.map_width_pixels = self.map.width * self.map.tilewidth
     self.screen_width = love.graphics.getWidth()
     self.stage_finished = false
+    self.endgame_timer = 0
+    self.endgame_ready = false
 
     -- Carregar imagem do planeta
     self.planet_img = love.graphics.newImage('assets/sprites/planet_1.png')
@@ -66,10 +70,10 @@ function stage:enter(world)
         end
     end
 
-    self:load_boss(world)
+    self:load_boss(world, on_player_hit)
 end
 
-function stage:load_boss(world)
+function stage:load_boss(world, on_player_hit)
     local files = love.filesystem.getDirectoryItems("assets/boss")
     local images = {}
     for _, name in ipairs(files) do
@@ -142,7 +146,20 @@ function stage:load_boss(world)
     )
     mask_data:release()
 
-    self.boss_attack = BossAttack:new(world, self.boss_colliders)
+    self.boss_attack = BossAttack:new(world, self.boss_colliders, on_player_hit)
+end
+
+-- Os sons do ataque do boss são sincronizados com o tempo de jogo, então param junto com ele
+function stage:pause()
+    if self.boss_attack then
+        self.boss_attack:pause()
+    end
+end
+
+function stage:resume()
+    if self.boss_attack then
+        self.boss_attack:resume()
+    end
 end
 
 function stage:update(dt, player, world)
@@ -156,6 +173,13 @@ function stage:update(dt, player, world)
 	if not self.stage_finished and self.map_offset <= max_offset then
 		self.stage_finished = true
 		self.map_offset = max_offset -- Garantir que não passe do limite
+	end
+
+	if self.stage_finished and not self.endgame_ready then
+		self.endgame_timer = self.endgame_timer + dt
+		if self.endgame_timer >= ENDGAME_DELAY then
+			self.endgame_ready = true
+		end
 	end
 
 	-- Move o mapa da direita para a esquerda apenas se o estágio não terminou
@@ -358,6 +382,10 @@ function stage:draw()
         end
     end
 
+    if self.boss_attack then
+        self.boss_attack:draw()
+    end
+
     -- Partículas menores por cima do cenário, do boss e dos inimigos
     love.graphics.setColor(1, 1, 1)
     for _, p in ipairs(self.particles) do
@@ -412,6 +440,9 @@ function stage:leave()
     self.particles = {}
     self.spawn_points = {}
     self.map = nil
+    self.stage_finished = false
+    self.endgame_timer = 0
+    self.endgame_ready = false
 end
 
 return stage

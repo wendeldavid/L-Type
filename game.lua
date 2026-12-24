@@ -3,6 +3,7 @@ local wf = require 'libs.windfield.windfield'
 local Player = require 'player'
 local paused = require 'paused'
 local game_over = require 'game_over'
+local finished = require 'finished'
 local options = require 'options'
 local input = require 'input'
 
@@ -39,6 +40,13 @@ function game.start_flash(r, g, b)
     game.flash_count = 0
     game.flash_on = false
     game.flash_color = {r, g, b}
+end
+
+-- Resposta única a qualquer dano no player, seja por contato físico ou por ataques
+-- sem collider (como o laser do boss)
+function game.hit_player()
+    game.start_flash(1, 1, 1)
+    input:vibrate(0.5)
 end
 
 -- O windfield cria duas fixtures por collider: a principal guarda a tabela do jogo
@@ -81,7 +89,7 @@ function game:enter()
 
     -- Carregar fonte do FPS uma vez
 
-    self.current_stage:enter(self.world)
+    self.current_stage:enter(self.world, game.hit_player)
 
     -- Configurar callbacks de input
     self:setup_input_callbacks()
@@ -107,8 +115,7 @@ game.beginContact = function(a, b, coll)
             b:setUserData(ud)
         end
 
-        game.start_flash(1, 1, 1)
-        input:vibrate(0.5)
+        game.hit_player()
         return
     end
 
@@ -298,6 +305,7 @@ function game:resume()
         self.player:setup_input_callbacks()
         self.player:resume_charge_sound()
     end
+    self.current_stage:resume()
 end
 
 function game:update(dt)
@@ -329,6 +337,11 @@ function game:update(dt)
     -- Verifica se o jogador perdeu todas as vidas
     if game.player.lives <= 0 then
         Gamestate.switch(game_over)
+        return
+    end
+
+    if self.current_stage and self.current_stage.endgame_ready then
+        Gamestate.switch(finished)
     end
 
 end

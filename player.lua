@@ -116,6 +116,10 @@ end
 local Player = {}
 Player.__index = Player
 
+-- Públicas porque outros ataques são dimensionados em relação à hitbox da nave
+Player.HITBOX_WIDTH = 48
+Player.HITBOX_HEIGHT = 48
+
 function Player:new(world, x, y)
     local obj = setmetatable({}, self)
 
@@ -131,7 +135,7 @@ function Player:new(world, x, y)
     obj.charge_ready_sound:setVolume(options.sfx_volume)
     obj.charge_ready_sound:setLooping(true)
     obj.lives = 3
-    obj.collider = world:newBSGRectangleCollider(x, y, 48, 48, 10)
+    obj.collider = world:newBSGRectangleCollider(x, y, Player.HITBOX_WIDTH, Player.HITBOX_HEIGHT, 10)
     obj.collider:setType('dynamic')
     obj.collider:setFixedRotation(true)
     obj.collider:setCollisionClass('Player')

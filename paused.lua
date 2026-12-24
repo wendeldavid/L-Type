@@ -13,6 +13,9 @@ function paused:enter(previous)
     if previous and previous.player then
         previous.player:pause_charge_sound()
     end
+    if previous and previous.current_stage and previous.current_stage.pause then
+        previous.current_stage:pause()
+    end
 
     -- Limpar callbacks do jogo para não processar ações em pause
     input:clear_callbacks()
