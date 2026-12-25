@@ -51,6 +51,7 @@ end
 
 function love.draw()
     Gamestate.draw()
+    input:draw_overlay()
     drawInputHistory()
     local joystick_print_index = 100
     if love.joystick.getJoystickCount() > 0 then

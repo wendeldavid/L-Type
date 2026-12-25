@@ -30,9 +30,10 @@ L-Type é um jogo em Lua/LÖVE 2D. Preserve as convenções abaixo ao alterar o 
 
 - `main.lua` carrega `build_type.lua` antes dos estados e encaminha eventos do LÖVE para `input.lua`.
 - `build_type.lua` define `BUILD_TYPES` e detecta `BUILD_TYPE`. `FORCED_BUILD_TYPE` serve apenas para forçar um perfil durante desenvolvimento/testes.
-- Tipos suportados: `PC`, `STEAMDECK`, `PORTABLE` e `SWITCH`.
+- Tipos suportados: `PC`, `STEAMDECK`, `PORTABLE`, `SWITCH` e `ANDROID`.
 - PC usa teclado/mouse e aceita gamepad; Steam Deck usa a API de gamepad.
 - Portáteis Linux como R36S e Switch usam a API de joystick com botões/eixos numéricos, pois o mapeamento de gamepad pode não existir nessas plataformas.
+- Android usa toque (primeiro dedo move, segundo atira, swipe/toque nos menus) e gamepad Bluetooth/USB pela API de gamepad. O Back do sistema chega como `escape`.
 - Todo mapeamento específico de plataforma, incluindo botões, eixos e labels, pertence aos perfis de `input.lua`.
 - Estados e entidades devem ser agnósticos ao dispositivo: não leia `love.keyboard`/`love.joystick` diretamente e não compare `BUILD_TYPE` para decidir comandos ou textos.
 - Registre ações com `input:set_callback(...)`, limpe-as ao sair do estado e consulte `input:get_move_vector()`, `input:get_aim_vector()`, `input:get_label(...)` e `input:get_control_hints()`.

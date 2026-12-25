@@ -3,7 +3,8 @@ BUILD_TYPES = {
     PC = 'pc',
     PORTABLE = 'portable',
     SWITCH = 'switch',
-    STEAMDECK = 'steamdeck'
+    STEAMDECK = 'steamdeck',
+    ANDROID = 'android'
 }
 
 -- Troque por um valor de BUILD_TYPES (ex.: BUILD_TYPES.PORTABLE) para ignorar a detecção automática
@@ -51,6 +52,10 @@ local function detect()
 
     if os_name == 'NX' then
         return BUILD_TYPES.SWITCH
+    end
+
+    if os_name == 'Android' then
+        return BUILD_TYPES.ANDROID
     end
 
     if os_name == 'Linux' then

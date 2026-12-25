@@ -21,7 +21,11 @@ All libraries are included in the project's `libs/` folder.
 
 ## How to package
 
-To create a binary or `.love` file, run `make`. This will package "L-Type.love" locally.
+To create a `.love` file, run `make`. This will package `game.love` locally.
+
+To build a Windows executable, run `make windows`. The output is `dist/windows/L-Type.exe` and `dist/L-Type-windows.zip`.
+
+To build an Android APK, run `make android`. This needs `apktool`, Java, and `keytool`. The output is `dist/android/L-Type.apk`, signed with a debug key for sideload. Install it with `adb install dist/android/L-Type.apk`, or copy the APK to the device and allow installs from unknown sources.
 
 ## Copy to R36S
 

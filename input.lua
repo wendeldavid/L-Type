@@ -8,6 +8,8 @@ local NAVIGATE_DEADZONE = 0.3
 local NAVIGATE_THRESHOLD = 0.5 -- Threshold para considerar movimento significativo
 local NAV_REPEAT_DELAY = 0.35
 local NAV_REPEAT_INTERVAL = 0.12
+local TOUCH_SWIPE_THRESHOLD = 40
+local PAUSE_ZONE_SIZE = 56
 
 local KEYBOARD = {
     up = {'up', 'w'},
@@ -122,6 +124,21 @@ local PROFILES = {
             pause = '+',
             cancel = '-',
             confirm = 'A'
+        }
+    },
+
+    -- Celular: toque na tela; controles Bluetooth/USB entram pela API de gamepad
+    [BUILD_TYPES.ANDROID] = {
+        touch = true,
+        system_back = true,
+        pad = GAMEPAD,
+        labels = {
+            move = 'Toque na tela',
+            fire = 'Segundo toque',
+            aim = 'Analógico direito',
+            pause = 'Voltar / canto superior esquerdo',
+            cancel = 'Voltar',
+            confirm = 'Toque'
         }
     }
 }
@@ -279,7 +296,10 @@ local input = {
     -- O LÖVE não informa se há touchscreen; liga no primeiro toque recebido
     touch_enabled = false,
     -- Só o primeiro dedo na tela guia a nave: {id, x, y}
-    active_touch = nil
+    active_touch = nil,
+    fire_touch_id = nil,
+    pause_touch_id = nil,
+    menu_touch = nil
 }
 
 -- Função para verificar movimento do direcional analógico esquerdo
@@ -415,9 +435,16 @@ end
 
 -- Função para limpar todos os callbacks
 function input:clear_callbacks()
+    -- Solta o tiro antes de apagar o callback, senão a carga fica presa ao pausar
+    if self.fire_touch_id then
+        self:execute_callback('fire_end')
+    end
     for action, _ in pairs(self.callbacks) do
         self.callbacks[action] = nil
     end
+    self.fire_touch_id = nil
+    self.pause_touch_id = nil
+    self.menu_touch = nil
 end
 
 -- Direção de navegação atualmente pressionada, em {-1, 0, 1}. Digital tem prioridade sobre o analógico.
@@ -578,6 +605,15 @@ function input:update(dt)
 end
 
 function input:keypressed(key)
+    -- Back do Android chega como escape: pausa na partida, senão volta/cancela
+    if profile.system_back and key == 'escape' then
+        if self.callbacks.pause then
+            self:execute_callback('pause')
+        elseif self.callbacks.cancel then
+            self:execute_callback('cancel')
+        end
+        return
+    end
     self:dispatch(profile.keyboard, key, PRESS_ACTIONS)
 end
 
@@ -612,8 +648,35 @@ function input:mousereleased(_, _, button, istouch)
     self:dispatch(profile.mouse, button, RELEASE_ACTIONS)
 end
 
+local function in_pause_zone(x, y)
+    return x >= 0 and y >= 0 and x <= PAUSE_ZONE_SIZE and y <= PAUSE_ZONE_SIZE
+end
+
 function input:touchpressed(id, x, y)
     self.touch_enabled = true
+
+    if profile.touch then
+        if self.callbacks.pause and self.callbacks.fire_start and in_pause_zone(x, y) then
+            self.pause_touch_id = id
+            return
+        end
+
+        if self.callbacks.fire_start then
+            if not self.active_touch then
+                self.active_touch = {id = id, x = x, y = y}
+            elseif not self.fire_touch_id then
+                self.fire_touch_id = id
+                self:execute_callback('fire_start')
+            end
+            return
+        end
+
+        if not self.menu_touch then
+            self.menu_touch = {id = id, start_x = x, start_y = y, x = x, y = y}
+        end
+        return
+    end
+
     if not self.active_touch then
         self.active_touch = {id = id, x = x, y = y}
     end
@@ -624,13 +687,67 @@ function input:touchmoved(id, x, y)
     if touch and touch.id == id then
         touch.x, touch.y = x, y
     end
+
+    local menu_touch = self.menu_touch
+    if menu_touch and menu_touch.id == id then
+        menu_touch.x, menu_touch.y = x, y
+    end
 end
 
 function input:touchreleased(id)
+    if self.pause_touch_id == id then
+        self.pause_touch_id = nil
+        self:execute_callback('pause')
+        return
+    end
+
+    if self.fire_touch_id == id then
+        self.fire_touch_id = nil
+        self:execute_callback('fire_end')
+        return
+    end
+
     local touch = self.active_touch
     if touch and touch.id == id then
         self.active_touch = nil
     end
+
+    local menu_touch = self.menu_touch
+    if not menu_touch or menu_touch.id ~= id then
+        return
+    end
+
+    local dx = menu_touch.x - menu_touch.start_x
+    local dy = menu_touch.y - menu_touch.start_y
+    self.menu_touch = nil
+
+    if math.abs(dx) < TOUCH_SWIPE_THRESHOLD and math.abs(dy) < TOUCH_SWIPE_THRESHOLD then
+        self:execute_callback('confirm')
+        return
+    end
+
+    if math.abs(dy) >= math.abs(dx) then
+        if dy < 0 then
+            self:execute_callback('navigate_up')
+        else
+            self:execute_callback('navigate_down')
+        end
+    elseif dx < 0 then
+        self:execute_callback('navigate_left')
+    else
+        self:execute_callback('navigate_right')
+    end
+end
+
+function input:draw_overlay()
+    if not profile.touch then return end
+    if not (self.callbacks.pause and self.callbacks.fire_start) then return end
+
+    love.graphics.setColor(1, 1, 1, 0.7)
+    love.graphics.rectangle('line', 8, 8, 28, 28)
+    love.graphics.rectangle('fill', 14, 14, 5, 16)
+    love.graphics.rectangle('fill', 25, 14, 5, 16)
+    love.graphics.setColor(1, 1, 1, 1)
 end
 
 return input
