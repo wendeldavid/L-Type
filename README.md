@@ -21,7 +21,11 @@ All libraries are included in the project's `libs/` folder.
 
 ## How to package
 
-To create a binary or `.love` file, run `make`. This will package "L-Type.love" locally.
+To create a `.love` file, run `make`. This will package `game.love` locally.
+
+To build a Windows executable, run `make windows`. The output is `dist/windows/L-Type.exe` and `dist/L-Type-windows.zip`.
+
+To build a macOS application, run `make macos`. The output is `dist/macos/L-Type.app` and `dist/L-Type-macos.zip`. The app is unsigned, so macOS Gatekeeper may require opening it with right-click → Open.
 
 ## Copy to R36S
 
