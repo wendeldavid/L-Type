@@ -39,6 +39,15 @@ function display.supports_window_modes()
     return BUILD_TYPE == BUILD_TYPES.PC or BUILD_TYPE == BUILD_TYPES.STEAMDECK
 end
 
+function display.is_valid_mode(mode_id)
+    for _, mode in ipairs(MODES) do
+        if mode.id == mode_id then
+            return true
+        end
+    end
+    return false
+end
+
 function display.get_mode_label()
     return MODES[mode_index(display.mode)].label
 end
@@ -91,9 +100,13 @@ function display.resize()
     recompute_scale()
 end
 
-function display.init()
+function display.init(mode_id)
     if display.supports_window_modes() then
-        display.apply('windowed')
+        if display.is_valid_mode(mode_id) then
+            display.apply(mode_id)
+        else
+            display.apply('windowed')
+        end
     else
         display.apply('fullscreen')
     end

@@ -6,9 +6,12 @@ local options = {
     master_volume = 0.8,
     music_volume = 1.0,
     sfx_volume = 1.0,
+    display_mode = 'windowed',
     selected = 1,
     menu_items = {}
 }
+
+local SAVE_FILE = 'options.save'
 
 local font = love.graphics.newFont('assets/fonts/starkwalker_classic/StarkwalkerClassic.otf', 32)
 local font_controls = love.graphics.newFont(14)
@@ -29,6 +32,59 @@ local SLIDER_X = MENU_RIGHT - PERCENT_W - 12 - SLIDER_W
 
 local function display_item_label()
     return 'Modo de tela: ' .. display.get_mode_label()
+end
+
+local function clamp_volume(value, fallback)
+    if type(value) ~= 'number' or value ~= value then
+        return fallback
+    end
+    return math.max(0, math.min(1, value))
+end
+
+local function serialize_options(data)
+    return string.format(
+        'return {\n    master_volume = %.17g,\n    sfx_volume = %.17g,\n    music_volume = %.17g,\n    display_mode = %q\n}\n',
+        data.master_volume,
+        data.sfx_volume,
+        data.music_volume,
+        data.display_mode
+    )
+end
+
+function options:load()
+    local ok_info, info = pcall(love.filesystem.getInfo, SAVE_FILE)
+    if not ok_info or not info then
+        return
+    end
+
+    local ok_load, chunk = pcall(love.filesystem.load, SAVE_FILE)
+    if not ok_load or type(chunk) ~= 'function' then
+        return
+    end
+
+    local ok_run, data = pcall(chunk)
+    if not ok_run or type(data) ~= 'table' then
+        return
+    end
+
+    self.master_volume = clamp_volume(data.master_volume, self.master_volume)
+    self.sfx_volume = clamp_volume(data.sfx_volume, self.sfx_volume)
+    self.music_volume = clamp_volume(data.music_volume, self.music_volume)
+    if display.is_valid_mode(data.display_mode) then
+        self.display_mode = data.display_mode
+    end
+end
+
+function options:save()
+    -- Switch e portateis podem recusar o diretorio de save; a sessao segue em memoria
+    pcall(function()
+        love.filesystem.write(SAVE_FILE, serialize_options({
+            master_volume = self.master_volume,
+            sfx_volume = self.sfx_volume,
+            music_volume = self.music_volume,
+            display_mode = display.mode or self.display_mode
+        }))
+    end)
 end
 
 function options:adjust_volume(key, delta)
@@ -127,6 +183,8 @@ end
 
 function options:leave()
     self:reset_volume_hold()
+    self.display_mode = display.mode
+    self:save()
     -- Limpar callbacks de input
     input:clear_callbacks()
 end

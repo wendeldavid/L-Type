@@ -30,8 +30,9 @@ local gp = {
 }
 
 function love.load()
+    options:load()
     love.audio.setVolume(options.master_volume)
-    display.init()
+    display.init(options.display_mode)
     Gamestate.registerEvents()
     -- registerEvents chama o draw original e depois o estado; o canvas precisa
     -- envolver os dois para o letterbox valer no frame inteiro
@@ -148,6 +149,10 @@ end
 
 function love.touchreleased(id)
     input:touchreleased(id)
+end
+
+function love.quit()
+    options:save()
 end
 
 
