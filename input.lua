@@ -6,6 +6,8 @@ local display = require('display')
 local MOVE_DEADZONE = 0.2
 local NAVIGATE_DEADZONE = 0.3
 local NAVIGATE_THRESHOLD = 0.5 -- Threshold para considerar movimento significativo
+local NAV_REPEAT_DELAY = 0.35
+local NAV_REPEAT_INTERVAL = 0.12
 
 local KEYBOARD = {
     up = {'up', 'w'},
@@ -270,6 +272,9 @@ local input = {
     analog_last_state = {x = 0, y = 0},
     analog_cooldown = 0,
     analog_cooldown_duration = 0.2, -- 200ms entre movimentos
+    hat_last = 'c',
+    menu_repeat_action = nil,
+    menu_repeat_timer = 0,
 
     -- O LÖVE não informa se há touchscreen; liga no primeiro toque recebido
     touch_enabled = false,
@@ -341,21 +346,34 @@ function input:check_hat(joystick)
     if not profile.pad.use_hat or joystick:getHatCount() == 0 then return end
 
     local hat = joystick:getHat(1)
-    if hat == 'c' or self.analog_cooldown > 0 then return end
+    local previous = self.hat_last or 'c'
+    self.hat_last = hat
 
-    if HAT_DIRECTIONS.up[hat] then
+    -- Só a borda de subida navega; o hold fica a cargo do repeat / da barra de volume
+    if hat == previous or hat == 'c' or self.analog_cooldown > 0 then
+        return
+    end
+
+    local fired = false
+    if HAT_DIRECTIONS.up[hat] and not HAT_DIRECTIONS.up[previous] then
         self:execute_callback('navigate_up')
-    elseif HAT_DIRECTIONS.down[hat] then
+        fired = true
+    elseif HAT_DIRECTIONS.down[hat] and not HAT_DIRECTIONS.down[previous] then
         self:execute_callback('navigate_down')
+        fired = true
     end
 
-    if HAT_DIRECTIONS.left[hat] then
+    if HAT_DIRECTIONS.left[hat] and not HAT_DIRECTIONS.left[previous] then
         self:execute_callback('navigate_left')
-    elseif HAT_DIRECTIONS.right[hat] then
+        fired = true
+    elseif HAT_DIRECTIONS.right[hat] and not HAT_DIRECTIONS.right[previous] then
         self:execute_callback('navigate_right')
+        fired = true
     end
 
-    self.analog_cooldown = self.analog_cooldown_duration
+    if fired then
+        self.analog_cooldown = self.analog_cooldown_duration
+    end
 end
 
 function input:check_trigger_stick()
@@ -399,6 +417,68 @@ end
 function input:clear_callbacks()
     for action, _ in pairs(self.callbacks) do
         self.callbacks[action] = nil
+    end
+end
+
+-- Direção de navegação atualmente pressionada, em {-1, 0, 1}. Digital tem prioridade sobre o analógico.
+function input:get_nav_hold()
+    local joystick = get_pad()
+    local x, y = 0, 0
+
+    if joystick then
+        local left_x, left_y = read_axes(joystick, profile.pad.move)
+        if left_x < -NAVIGATE_THRESHOLD then
+            x = -1
+        elseif left_x > NAVIGATE_THRESHOLD then
+            x = 1
+        end
+        if left_y < -NAVIGATE_THRESHOLD then
+            y = -1
+        elseif left_y > NAVIGATE_THRESHOLD then
+            y = 1
+        end
+    end
+
+    if is_control_down(joystick, 'left') then
+        x = -1
+    elseif is_control_down(joystick, 'right') then
+        x = 1
+    end
+    if is_control_down(joystick, 'up') then
+        y = -1
+    elseif is_control_down(joystick, 'down') then
+        y = 1
+    end
+
+    return x, y
+end
+
+-- Repete a navegação vertical enquanto o controle continua pressionado, para o menu não depender de toques
+function input:update_menu_repeat(dt)
+    local _, y = self:get_nav_hold()
+    local action = nil
+    if y < 0 and self.callbacks.navigate_up then
+        action = 'navigate_up'
+    elseif y > 0 and self.callbacks.navigate_down then
+        action = 'navigate_down'
+    end
+
+    if not action then
+        self.menu_repeat_action = nil
+        self.menu_repeat_timer = 0
+        return
+    end
+
+    if action ~= self.menu_repeat_action then
+        self.menu_repeat_action = action
+        self.menu_repeat_timer = NAV_REPEAT_DELAY
+        return
+    end
+
+    self.menu_repeat_timer = self.menu_repeat_timer - dt
+    while self.menu_repeat_timer <= 0 do
+        self:execute_callback(action)
+        self.menu_repeat_timer = self.menu_repeat_timer + NAV_REPEAT_INTERVAL
     end
 end
 
@@ -490,7 +570,10 @@ function input:update(dt)
     if joystick then
         self:check_analog_stick(joystick)
         self:check_hat(joystick)
+    else
+        self.hat_last = 'c'
     end
+    self:update_menu_repeat(dt)
     self:check_trigger_stick()
 end
 

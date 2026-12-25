@@ -12,9 +12,58 @@ local options = {
 
 local font = love.graphics.newFont('assets/fonts/starkwalker_classic/StarkwalkerClassic.otf', 32)
 local font_controls = love.graphics.newFont(14)
+-- Starkwalker PERSONAL troca dígitos por marca d'água; o percentual precisa de uma fonte com números
+local font_volume = love.graphics.newFont(32)
+local VOLUME_STEP = 0.01
+local VOLUME_HOLD_DELAY = 0.30
+local VOLUME_HOLD_INTERVAL = 0.04
 
 local function display_item_label()
     return 'Modo de tela: ' .. display.get_mode_label()
+end
+
+function options:adjust_master_volume(delta)
+    self.master_volume = math.max(0, math.min(1, (self.master_volume or 0) + delta))
+    love.audio.setVolume(self.master_volume)
+end
+
+function options:reset_volume_hold()
+    self.volume_hold_dir = 0
+    self.volume_hold_timer = 0
+end
+
+function options:update_volume_hold(dt)
+    local item = self:selected_item()
+    if not item or item.type ~= 'slider' then
+        self:reset_volume_hold()
+        return
+    end
+
+    local hold_x = input:get_nav_hold()
+    local dir = 0
+    if hold_x < 0 then
+        dir = -1
+    elseif hold_x > 0 then
+        dir = 1
+    end
+
+    if dir == 0 then
+        self:reset_volume_hold()
+        return
+    end
+
+    -- O toque inicial já alterou o volume no callback; o hold só repete depois do atraso
+    if dir ~= self.volume_hold_dir then
+        self.volume_hold_dir = dir
+        self.volume_hold_timer = VOLUME_HOLD_DELAY
+        return
+    end
+
+    self.volume_hold_timer = self.volume_hold_timer - dt
+    while self.volume_hold_timer <= 0 do
+        self:adjust_master_volume(dir * VOLUME_STEP)
+        self.volume_hold_timer = self.volume_hold_timer + VOLUME_HOLD_INTERVAL
+    end
 end
 
 function options:build_menu_items()
@@ -44,16 +93,20 @@ function options:refresh_display_label()
 end
 
 function options:enter()
+    self.selected = 1
     self:build_menu_items()
+    self:reset_volume_hold()
     -- Configurar callbacks de input
     self:setup_input_callbacks()
 end
 
 function options:update(dt)
     input:update(dt)
+    self:update_volume_hold(dt)
 end
 
 function options:leave()
+    self:reset_volume_hold()
     -- Limpar callbacks de input
     input:clear_callbacks()
 end
@@ -117,8 +170,9 @@ function options:drawVolumeSlider()
 
     -- Texto do valor
     love.graphics.setColor(1,1,1)
-    love.graphics.setFont(font)
-    love.graphics.printf(string.format("Volume: %d%%", math.floor(value*100)), 0, slider_y - 36, 640, 'center')
+    love.graphics.setFont(font_volume)
+    local percent = math.floor(value * 100 + 0.5)
+    love.graphics.printf(string.format("Volume: %d%%", percent), 0, slider_y - 36, 640, 'center')
 end
 
 -- Configurar callbacks de input
@@ -149,8 +203,7 @@ function options:setup_input_callbacks()
             return
         end
         if item.type == 'slider' then
-            self.master_volume = math.max(0, (self.master_volume or 0) - 0.05)
-            love.audio.setVolume(self.master_volume)
+            self:adjust_master_volume(-VOLUME_STEP)
         elseif item.type == 'display' then
             display.cycle(-1)
             self:refresh_display_label()
@@ -163,8 +216,7 @@ function options:setup_input_callbacks()
             return
         end
         if item.type == 'slider' then
-            self.master_volume = math.min(1, (self.master_volume or 0) + 0.05)
-            love.audio.setVolume(self.master_volume)
+            self:adjust_master_volume(VOLUME_STEP)
         elseif item.type == 'display' then
             display.cycle(1)
             self:refresh_display_label()

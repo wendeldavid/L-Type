@@ -9,6 +9,7 @@ local menuTitleFont = love.graphics.newFont('assets/fonts/starkwalker_classic/St
 local menuFont = love.graphics.newFont('assets/fonts/starkwalker_classic/StarkwalkerClassic.otf', 32)
 
 function menu:enter()
+    self.selected = 1
     if not music then
         music = love.audio.newSource('assets/st/main_menu.mp3', 'stream')
         music:setVolume(options.master_volume)
