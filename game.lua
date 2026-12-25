@@ -66,7 +66,7 @@ function game:enter()
     end
     local idx = love.math.random(1, #music_files)
     music = love.audio.newSource(music_files[idx], 'stream')
-    music:setVolume(options.master_volume)
+    music:setVolume(options.music_volume)
     music:setLooping(true)
     music:play()
 

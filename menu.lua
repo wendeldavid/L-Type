@@ -12,9 +12,9 @@ function menu:enter()
     self.selected = 1
     if not music then
         music = love.audio.newSource('assets/st/main_menu.mp3', 'stream')
-        music:setVolume(options.master_volume)
         music:setLooping(true)
     end
+    music:setVolume(options.music_volume)
     if not music:isPlaying() then
         music:play()
     end

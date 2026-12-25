@@ -30,6 +30,7 @@ local gp = {
 }
 
 function love.load()
+    love.audio.setVolume(options.master_volume)
     display.init()
     Gamestate.registerEvents()
     -- registerEvents chama o draw original e depois o estado; o canvas precisa
