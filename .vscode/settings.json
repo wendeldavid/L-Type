@@ -5,5 +5,11 @@
     "Lua.workspace.library": [
         "/usr/bin/love"
     ],
+    "Lua.workspace.ignoreDir": [
+        "libs/anim8/spec",
+        "libs/Simple-Tiled-Implementation/main.lua",
+        "libs/Simple-Tiled-Implementation/spec",
+        "libs/Simple-Tiled-Implementation/tests"
+    ],
     "makefile.configureOnOpen": false
 }

@@ -1,0 +1,15 @@
+{
+    "runtime.version": "LuaJIT",
+    "workspace.ignoreDir": [
+        "libs/anim8/spec",
+        "libs/Simple-Tiled-Implementation/main.lua",
+        "libs/Simple-Tiled-Implementation/spec",
+        "libs/Simple-Tiled-Implementation/tests"
+    ],
+    "diagnostics.globals": [
+        "love",
+        "BUILD_TYPE",
+        "BUILD_TYPES",
+        "DEBUG_MODE"
+    ]
+}

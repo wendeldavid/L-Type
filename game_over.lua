@@ -5,7 +5,7 @@ local game_over = {}
 
 local font = love.graphics.newFont('assets/fonts/starkwalker_classic/StarkwalkerClassic.otf', 32)
 
-function game_over:enter()
+function game_over.enter(_)
     input:clear_callbacks()
     local to_menu = function()
         Gamestate.switch(require('menu'))
@@ -15,11 +15,11 @@ function game_over:enter()
     input:set_callback('pause', to_menu)
 end
 
-function game_over:update(dt)
+function game_over.update(dt)
     input:update(dt)
 end
 
-function game_over:draw()
+function game_over.draw()
     love.graphics.setFont(font)
     love.graphics.setColor(1, 0.2, 0.2)
     local key_name = input:get_label('confirm')
@@ -27,7 +27,7 @@ function game_over:draw()
 end
 
 
-function game_over:leave()
+function game_over.leave()
     input:clear_callbacks()
 end
 

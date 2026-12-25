@@ -448,7 +448,7 @@ function input:clear_callbacks()
 end
 
 -- Direção de navegação atualmente pressionada, em {-1, 0, 1}. Digital tem prioridade sobre o analógico.
-function input:get_nav_hold()
+function input.get_nav_hold(_)
     local joystick = get_pad()
     local x, y = 0, 0
 
@@ -510,7 +510,7 @@ function input:update_menu_repeat(dt)
 end
 
 -- Direção de movimento em [-1, 1] por eixo. O digital (teclas, D-Pad) tem prioridade sobre o analógico.
-function input:get_move_vector()
+function input.get_move_vector(_)
     local joystick = get_pad()
     local x, y = 0, 0
 
@@ -562,17 +562,17 @@ function input:get_move_target()
 end
 
 -- Nome do botão/tecla que o tipo de build atual usa para a ação (confirm, cancel, pause, fire, move, aim)
-function input:get_label(action)
+function input.get_label(_, action)
     return profile.labels[action]
 end
 
 -- Lista de {key, action} para a tela de opções exibir os controles do tipo de build atual
-function input:get_control_hints()
+function input.get_control_hints()
     return control_hints
 end
 
 -- Função para fazer o controle vibrar
-function input:vibrate(duration, left, right)
+function input.vibrate(_, duration, left, right)
     local joystick = get_pad()
     if joystick and joystick:isVibrationSupported() then
         joystick:setVibration(left or 1, right or 1, duration or 0.1)
@@ -580,7 +580,7 @@ function input:vibrate(duration, left, right)
 end
 
 -- Função para parar a vibração do controle
-function input:stop_vibration()
+function input.stop_vibration()
     local joystick = get_pad()
     if joystick and joystick:isVibrationSupported() then
         joystick:setVibration(0, 0, 0)

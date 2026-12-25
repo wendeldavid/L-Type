@@ -17,6 +17,31 @@ local menu = require('menu')
 local input_history = {}
 local max_inputs = 10
 
+-- Função para adicionar input ao histórico
+local function addInput(entry)
+    table.insert(input_history, 1, entry)
+    if #input_history > max_inputs then
+        table.remove(input_history, max_inputs + 1)
+    end
+end
+
+-- Função para exibir histórico de inputs
+local function drawInputHistory()
+    if #input_history > 0 then
+        love.graphics.setColor(1, 1, 1, 0.7)
+        local y = display.HEIGHT - 20
+        local text = "Inputs: "
+        for i, entry in ipairs(input_history) do
+            if i > 1 then
+                text = text .. ", "
+            end
+            text = text .. entry
+        end
+        love.graphics.print(text, 10, y)
+        love.graphics.setColor(1, 1, 1, 1)
+    end
+end
+
 -- Register the options, credits, game, and menu states
 Gamestate.registerState('options', options)
 Gamestate.registerState('credits', credits)
@@ -63,33 +88,6 @@ function love.draw()
         love.graphics.print("pressed: " .. (gp.button or "none"), 10, 60)
     else
         love.graphics.print("No joysticks found", 10, 50)
-    end
-end
-
---
-
--- Função para adicionar input ao histórico
-function addInput(input)
-    table.insert(input_history, 1, input)
-    if #input_history > max_inputs then
-        table.remove(input_history, max_inputs + 1)
-    end
-end
-
--- Função para exibir histórico de inputs
-function drawInputHistory()
-    if #input_history > 0 then
-        love.graphics.setColor(1, 1, 1, 0.7)
-        local y = display.HEIGHT - 20
-        local text = "Inputs: "
-        for i, input in ipairs(input_history) do
-            if i > 1 then
-                text = text .. ", "
-            end
-            text = text .. input
-        end
-        love.graphics.print(text, 10, y)
-        love.graphics.setColor(1, 1, 1, 1)
     end
 end
 
