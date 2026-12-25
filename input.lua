@@ -1,6 +1,8 @@
 -- Garante BUILD_TYPE e BUILD_TYPES declarados antes de escolher o perfil
 require('build_type')
 
+local display = require('display')
+
 local MOVE_DEADZONE = 0.2
 local NAVIGATE_DEADZONE = 0.3
 local NAVIGATE_THRESHOLD = 0.5 -- Threshold para considerar movimento significativo
@@ -433,7 +435,7 @@ function input:get_aim_vector(origin_x, origin_y)
     -- Sem foco, getPosition devolve a última posição conhecida (ou 0, 0) e o escudo apontaria para lá.
     -- Durante um toque o LÖVE move o cursor junto com o dedo, e o escudo seguiria o alvo de movimento.
     if profile.mouse_aim and origin_x and not self.active_touch and love.window.hasMouseFocus() then
-        local mouse_x, mouse_y = love.mouse.getPosition()
+        local mouse_x, mouse_y = display.to_game(love.mouse.getPosition())
         local dx, dy = mouse_x - origin_x, mouse_y - origin_y
         if dx * dx + dy * dy >= 1 then
             return dx, dy

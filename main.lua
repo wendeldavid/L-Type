@@ -5,7 +5,7 @@ end
 -- Antes dos estados: declara os globais BUILD_TYPE e BUILD_TYPES que eles consultam
 require('build_type')
 
-local width, height = 640, 480
+local display = require('display')
 local Gamestate = require 'libs.hump.gamestate'
 local credits = require('credits')
 local options = require('options')
@@ -30,9 +30,21 @@ local gp = {
 }
 
 function love.load()
-    love.window.setMode(width, height)
+    display.init()
     Gamestate.registerEvents()
+    -- registerEvents chama o draw original e depois o estado; o canvas precisa
+    -- envolver os dois para o letterbox valer no frame inteiro
+    local chained_draw = love.draw
+    love.draw = function()
+        display.begin_frame()
+        chained_draw()
+        display.end_frame()
+    end
     Gamestate.switch(menu)
+end
+
+function love.resize()
+    display.resize()
 end
 
 function love.draw()
@@ -65,7 +77,7 @@ end
 function drawInputHistory()
     if #input_history > 0 then
         love.graphics.setColor(1, 1, 1, 0.7)
-        local y = height - 20
+        local y = display.HEIGHT - 20
         local text = "Inputs: "
         for i, input in ipairs(input_history) do
             if i > 1 then
@@ -124,11 +136,13 @@ end
 
 function love.touchpressed(id, x, y)
     addInput('touch')
-    input:touchpressed(id, x, y)
+    local game_x, game_y = display.to_game(x, y)
+    input:touchpressed(id, game_x, game_y)
 end
 
 function love.touchmoved(id, x, y)
-    input:touchmoved(id, x, y)
+    local game_x, game_y = display.to_game(x, y)
+    input:touchmoved(id, game_x, game_y)
 end
 
 function love.touchreleased(id)

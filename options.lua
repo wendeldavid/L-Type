@@ -1,20 +1,50 @@
 local Gamestate = require 'libs.hump.gamestate'
 local input = require 'input'
+local display = require 'display'
 
 local options = {
     master_volume = 0.2,
     music_volume = 0.1,
     sfx_volume = 0.1,
     selected = 1,
-    menu_items = {
-        {label = 'Master Volume', type = 'slider'},
-        {label = 'Voltar', type = 'action'}
-    }
+    menu_items = {}
 }
 
 local font = love.graphics.newFont('assets/fonts/starkwalker_classic/StarkwalkerClassic.otf', 32)
+local font_controls = love.graphics.newFont(14)
+
+local function display_item_label()
+    return 'Modo de tela: ' .. display.get_mode_label()
+end
+
+function options:build_menu_items()
+    local items = {
+        {label = 'Master Volume', type = 'slider'}
+    }
+    if display.supports_window_modes() then
+        table.insert(items, {label = display_item_label(), type = 'display'})
+    end
+    table.insert(items, {label = 'Voltar', type = 'action'})
+    self.menu_items = items
+    if self.selected > #self.menu_items then
+        self.selected = #self.menu_items
+    end
+end
+
+function options:selected_item()
+    return self.menu_items[self.selected]
+end
+
+function options:refresh_display_label()
+    for _, item in ipairs(self.menu_items) do
+        if item.type == 'display' then
+            item.label = display_item_label()
+        end
+    end
+end
 
 function options:enter()
+    self:build_menu_items()
     -- Configurar callbacks de input
     self:setup_input_callbacks()
 end
@@ -29,36 +59,38 @@ function options:leave()
 end
 
 function options:draw()
+    local previous_font = love.graphics.getFont()
     love.graphics.setFont(font)
     love.graphics.setColor(1,1,1)
-    love.graphics.printf("Opções", 0, 40, 640, 'center')
-    love.graphics.printf("easy mode", 0, 100, 640, 'center')
+    love.graphics.printf("Opções", 0, 12, 640, 'center')
+    love.graphics.printf("easy mode", 0, 48, 640, 'center')
 
     -- Instruções dos controles do jogo (alinhamento justificado)
     local controls = input:get_control_hints()
-    local fontControls = love.graphics.newFont(16)
-    love.graphics.setFont(fontControls)
+    love.graphics.setFont(font_controls)
     love.graphics.setColor(1,1,0.7)
-    love.graphics.printf("Controles:", 0, 140, 640, 'center')
+    love.graphics.printf("Controles:", 0, 84, 640, 'center')
     love.graphics.setColor(1,1,1)
     local x1, x2 = 50, 400
     for i, c in ipairs(controls) do
-        local y = 180 + (i-1) * 22
+        local y = 102 + (i-1) * 16
         love.graphics.printf(c.key, x1, y, 380, 'left')
         love.graphics.printf(c.action, x2, y, 460, 'left')
     end
 
-    local menu_y = 320
+    love.graphics.setFont(font)
+    local menu_y = 210
     for i, item in ipairs(self.menu_items) do
         if self.selected == i then
             love.graphics.setColor(1, 0.8, 0.2)
         else
             love.graphics.setColor(1,1,1)
         end
-        love.graphics.printf(item.label, 0, menu_y + (i-1) * 40, 640, 'center')
+        love.graphics.printf(item.label, 0, menu_y + (i-1) * 36, 640, 'center')
     end
 
     self:drawVolumeSlider()
+    love.graphics.setFont(previous_font)
 end
 
 function options:drawVolumeSlider()
@@ -77,7 +109,8 @@ function options:drawVolumeSlider()
     love.graphics.setColor(1 ,0.8, 0.1)
     love.graphics.circle('fill', handle_x, slider_y + slider_h/2, handle_radius)
 
-    if self.selected == 1 then
+    local selected = self:selected_item()
+    if selected and selected.type == 'slider' then
         love.graphics.setColor(1, 0.8, 0.2, 0.6)
         love.graphics.circle('line', handle_x, slider_y + slider_h/2, handle_radius + 4)
     end
@@ -110,24 +143,44 @@ function options:setup_input_callbacks()
         end
     end)
 
-    -- Ajustar volume apenas quando slider estiver selecionado
     input:set_callback('navigate_left', function()
-        if self.selected == 1 then
+        local item = self:selected_item()
+        if not item then
+            return
+        end
+        if item.type == 'slider' then
             self.master_volume = math.max(0, (self.master_volume or 0) - 0.05)
             love.audio.setVolume(self.master_volume)
+        elseif item.type == 'display' then
+            display.cycle(-1)
+            self:refresh_display_label()
         end
     end)
 
     input:set_callback('navigate_right', function()
-        if self.selected == 1 then
+        local item = self:selected_item()
+        if not item then
+            return
+        end
+        if item.type == 'slider' then
             self.master_volume = math.min(1, (self.master_volume or 0) + 0.05)
             love.audio.setVolume(self.master_volume)
+        elseif item.type == 'display' then
+            display.cycle(1)
+            self:refresh_display_label()
         end
     end)
 
     input:set_callback('confirm', function()
-        if self.selected == 2 then
+        local item = self:selected_item()
+        if not item then
+            return
+        end
+        if item.type == 'action' then
             Gamestate.switch(require('menu'))
+        elseif item.type == 'display' then
+            display.cycle(1)
+            self:refresh_display_label()
         end
     end)
 end

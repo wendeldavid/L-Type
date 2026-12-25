@@ -4,6 +4,7 @@ local sti = require("libs.Simple-Tiled-Implementation.sti.init")
 local Enemy = require 'enemy'
 local BossHitbox = require 'boss_hitbox'
 local BossAttack = require 'boss_attack'
+local display = require 'display'
 local alpha_mask_code = require 'shaders.alpha_mask'
 
 local ENDGAME_DELAY = 4
@@ -12,13 +13,15 @@ local stage = {}
 
 function stage:enter(world, on_player_hit)
 	self.map = sti("assets/stages/stg-01.lua")
+    -- STI dimensiona o canvas interno pela janela; o jogo desenha sempre em 640x480
+    self.map:resize(display.WIDTH, display.HEIGHT)
     self.colliders = {}
 
     self.map_offset = 0
 
     -- Calcular largura do mapa em pixels
     self.map_width_pixels = self.map.width * self.map.tilewidth
-    self.screen_width = love.graphics.getWidth()
+    self.screen_width = display.WIDTH
     self.stage_finished = false
     self.endgame_timer = 0
     self.endgame_ready = false
@@ -27,7 +30,7 @@ function stage:enter(world, on_player_hit)
     self.planet_img = love.graphics.newImage('assets/sprites/planet_1.png')
 
     -- Inicializar posição do planeta
-    local screen_w = love.graphics.getWidth()
+    local screen_w = display.WIDTH
     self.planet_x = screen_w - 50
     self.planet_y = 240
 

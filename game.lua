@@ -6,6 +6,7 @@ local game_over = require 'game_over'
 local finished = require 'finished'
 local options = require 'options'
 local input = require 'input'
+local display = require 'display'
 
 local stage_01 = require 'stage-01'
 
@@ -360,7 +361,7 @@ function game:draw()
     -- Exibir score e vida do boss no topo direito
     love.graphics.setColor(1, 1, 1)
     local scoreText = 'Score: ' .. tostring(self.score)
-    local sw = love.graphics.getWidth()
+    local sw = display.WIDTH
     local fw = love.graphics.getFont():getWidth(scoreText)
     local score_x = sw - fw - 10
     love.graphics.print(scoreText, score_x, 10)
@@ -383,7 +384,7 @@ end
 
 function game:drawFPS()
     local fps = love.timer.getFPS()
-    local sh = love.graphics.getHeight()
+    local sh = display.HEIGHT
     local oldFont = love.graphics.getFont()
     local fpsFont = self.fpsFont
     love.graphics.setFont(fpsFont)

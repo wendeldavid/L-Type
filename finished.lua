@@ -1,5 +1,6 @@
 local Gamestate = require 'libs.hump.gamestate'
 local input = require 'input'
+local display = require 'display'
 
 local finished = {}
 
@@ -23,7 +24,7 @@ end
 function finished:draw()
     love.graphics.setFont(menuFont)
     love.graphics.setColor(1, 1, 1)
-    love.graphics.printf('Parabéns!!!', 0, love.graphics.getHeight()/2 - 20, love.graphics.getWidth(), 'center')
+    love.graphics.printf('Parabéns!!!', 0, display.HEIGHT/2 - 20, display.WIDTH, 'center')
 end
 
 
