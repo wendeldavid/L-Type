@@ -79,6 +79,7 @@ function display.apply(mode_id)
         love.window.setMode(WIDTH, HEIGHT, flags)
     end
 
+    love.mouse.setVisible(false)
     recompute_scale()
 end
 
