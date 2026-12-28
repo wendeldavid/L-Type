@@ -10,6 +10,19 @@ local NAV_REPEAT_DELAY = 0.35
 local NAV_REPEAT_INTERVAL = 0.12
 local TOUCH_SWIPE_THRESHOLD = 40
 local PAUSE_ZONE_SIZE = 56
+local TRIGGER_FIRE_THRESHOLD = 0.5
+local TRIGGER_FIRE_RELEASE_THRESHOLD = 0.3
+
+local GAMEPAD_BUTTONS = {
+    'a', 'b', 'x', 'y',
+    'back', 'guide', 'start',
+    'leftstick', 'rightstick',
+    'leftshoulder', 'rightshoulder',
+    'dpup', 'dpdown', 'dpleft', 'dpright'
+}
+
+local DPAD_BUTTONS = {'dpup', 'dpdown', 'dpleft', 'dpright'}
+local RESERVED_AIM_AXES = {'leftx', 'lefty', 'triggerleft', 'triggerright'}
 
 local KEYBOARD = {
     up = {'up', 'w'},
@@ -37,6 +50,62 @@ local GAMEPAD = {
         cancel = {'back'},
         pause = {'start'},
         fire = {'a', 'b', 'x', 'y', 'rightshoulder'}
+    }
+}
+
+-- No Android o SDL numera os botões crus por SDL_CONTROLLER_BUTTON + 1:
+-- A=1..Y=4, SELECT=5, GUIDE=6, START=7, THUMBL=8, THUMBR=9, L1=10, R1=11,
+-- direcional 12-15, L2=16, R2=17 e botões extras 18-36.
+local ANDROID_RAW_NON_FIRE = {
+    [5] = true,  -- SELECT (cancelar)
+    [6] = true,  -- GUIDE
+    [7] = true,  -- START (pausar)
+    [12] = true, -- DPAD_UP
+    [13] = true, -- DPAD_DOWN
+    [14] = true, -- DPAD_LEFT
+    [15] = true  -- DPAD_RIGHT
+}
+local ANDROID_RAW_FIRE = {}
+for button = 1, 36 do
+    if not ANDROID_RAW_NON_FIRE[button] then
+        ANDROID_RAW_FIRE[#ANDROID_RAW_FIRE + 1] = button
+    end
+end
+
+-- Fallback cru para controles Bluetooth/USB no Android quando o SDL não mapeia tudo como gamepad
+local ANDROID_RAW_PAD = {
+    use_hat = true,
+    move = {1, 2},
+    aim = {3, 4},
+    aim_fallbacks = {{3, 4}, {4, 5}, {3, 6}, {5, 6}},
+    buttons = {
+        up = {12},
+        down = {13},
+        left = {14},
+        right = {15},
+        confirm = {1, 2},
+        cancel = {5},
+        pause = {7},
+        -- Qualquer botão fora do direcional/cancelar/pausar atira (inclui L2/R2 e extras)
+        fire = ANDROID_RAW_FIRE
+    }
+}
+
+local ANDROID_GAMEPAD = {
+    kind = 'gamepad',
+    move = GAMEPAD.move,
+    aim = GAMEPAD.aim,
+    trigger_fire = {'triggerright', 'triggerleft'},
+    raw_fallback = ANDROID_RAW_PAD,
+    buttons = {
+        up = GAMEPAD.buttons.up,
+        down = GAMEPAD.buttons.down,
+        left = GAMEPAD.buttons.left,
+        right = GAMEPAD.buttons.right,
+        confirm = GAMEPAD.buttons.confirm,
+        cancel = GAMEPAD.buttons.cancel,
+        pause = GAMEPAD.buttons.pause,
+        fire = {'a', 'b', 'x', 'y', 'rightshoulder', 'leftshoulder'}
     }
 }
 
@@ -127,11 +196,11 @@ local PROFILES = {
         }
     },
 
-    -- Celular: toque na tela; controles Bluetooth/USB entram pela API de gamepad
+    -- Celular: toque na tela; controles Bluetooth/USB usam gamepad com fallback para joystick cru
     [BUILD_TYPES.ANDROID] = {
         touch = true,
         system_back = true,
-        pad = GAMEPAD,
+        pad = ANDROID_GAMEPAD,
         labels = {
             move = 'Toque na tela',
             fire = 'Segundo toque',
@@ -211,24 +280,318 @@ local function pad_bindings(kind)
     return nil
 end
 
+local function is_real_joystick(joystick)
+    if not joystick then return false end
+    local name = (joystick:getName() or ''):lower()
+    if name:find('accelerometer', 1, true) then
+        return false
+    end
+    return joystick:isGamepad() or joystick:getButtonCount() > 0 or joystick:getHatCount() > 0
+end
+
+local function uses_gamepad_api(joystick)
+    local pad = profile.pad
+    return pad ~= nil and pad.kind == 'gamepad' and joystick ~= nil and joystick:isGamepad()
+end
+
+local function has_axis_mapping(joystick, axis_name)
+    local input_type = joystick:getGamepadMapping(axis_name)
+    return input_type ~= nil
+end
+
+local function has_dpad_mapping(joystick)
+    if not joystick:isGamepad() then
+        return false
+    end
+    for _, name in ipairs(DPAD_BUTTONS) do
+        if joystick:getGamepadMapping(name) ~= nil then
+            return true
+        end
+    end
+    return false
+end
+
+local function is_raw_button_mapped(joystick, button)
+    if not joystick:isGamepad() then
+        return false
+    end
+    for _, name in ipairs(GAMEPAD_BUTTONS) do
+        local input_type, input_index = joystick:getGamepadMapping(name)
+        if input_type == 'button' and input_index == button then
+            return true
+        end
+    end
+    return false
+end
+
+local function get_mapped_axis_set(joystick, names)
+    local mapped = {}
+    if not joystick:isGamepad() then
+        return mapped
+    end
+    for _, name in ipairs(names) do
+        local input_type, input_index = joystick:getGamepadMapping(name)
+        if input_type == 'axis' and input_index then
+            mapped[input_index] = true
+        end
+    end
+    return mapped
+end
+
+local function should_read_hat(joystick)
+    local pad = profile.pad
+    if not pad or not joystick or joystick:getHatCount() == 0 then
+        return false
+    end
+    if pad.use_hat then
+        return true
+    end
+    if pad.raw_fallback and pad.raw_fallback.use_hat then
+        return not uses_gamepad_api(joystick) or not has_dpad_mapping(joystick)
+    end
+    return false
+end
+
 -- Primeiro controle conectado que o perfil consegue ler
 local function get_pad()
     local pad = profile.pad
     if not pad then return nil end
 
-    for _, joystick in ipairs(love.joystick.getJoysticks()) do
-        if pad.kind ~= 'gamepad' or joystick:isGamepad() then
+    local joysticks = love.joystick.getJoysticks()
+    if pad.kind == 'gamepad' then
+        for _, joystick in ipairs(joysticks) do
+            if joystick:isGamepad() and is_real_joystick(joystick) then
+                return joystick
+            end
+        end
+        if pad.raw_fallback then
+            for _, joystick in ipairs(joysticks) do
+                if is_real_joystick(joystick) then
+                    return joystick
+                end
+            end
+        end
+        return nil
+    end
+
+    for _, joystick in ipairs(joysticks) do
+        if is_real_joystick(joystick) then
             return joystick
         end
     end
     return nil
 end
 
-local function read_axes(joystick, axes)
-    if profile.pad.kind == 'gamepad' then
+local raw_aim_states = setmetatable({}, {__mode = 'k'})
+
+local function get_aim_state(joystick)
+    local state = raw_aim_states[joystick]
+    if not state then
+        state = {
+            baselines = {},
+            centered = {},
+            proven_analog = {},
+            preferred_pair = nil
+        }
+        raw_aim_states[joystick] = state
+    end
+    return state
+end
+
+local function update_axis_state(joystick, state, axis_count)
+    for axis = 1, axis_count do
+        local value = joystick:getAxis(axis)
+        if state.baselines[axis] == nil then
+            state.baselines[axis] = value
+        end
+        if math.abs(value) < MOVE_DEADZONE then
+            state.centered[axis] = true
+        end
+    end
+end
+
+local function is_axis_active(joystick, state, axis)
+    local value = joystick:getAxis(axis)
+    local base = state.baselines[axis]
+    local delta = base ~= nil and math.abs(value - base) or 0
+    return delta > MOVE_DEADZONE and math.abs(value) > MOVE_DEADZONE
+end
+
+local function read_pair_if_valid(joystick, state, ax, ay, axis_count, blocked, require_both_active, require_negative)
+    if not ax or not ay or ax == ay then return nil end
+    if ax < 1 or ay < 1 or ax > axis_count or ay > axis_count then return nil end
+    if blocked and (blocked[ax] or blocked[ay]) then return nil end
+    if not (state.centered[ax] and state.centered[ay]) then return nil end
+
+    local active_x = is_axis_active(joystick, state, ax)
+    local active_y = is_axis_active(joystick, state, ay)
+    if require_both_active then
+        if not (active_x and active_y) then return nil end
+    elseif not (active_x or active_y) then
+        return nil
+    end
+
+    local vx, vy = joystick:getAxis(ax), joystick:getAxis(ay)
+    if require_negative and not (vx < -MOVE_DEADZONE or vy < -MOVE_DEADZONE) then
+        return nil
+    end
+
+    return vx, vy, active_x and active_y
+end
+
+-- Detecção dinâmica do analógico direito no Android: não trava um par parado em 0
+-- no primeiro frame (gatilhos podem descansar em 0 ou -1 dependendo do controle/driver).
+local function read_dynamic_aim(joystick, raw_pad)
+    local axis_count = joystick:getAxisCount()
+    if axis_count < 4 then
+        return 0, 0
+    end
+
+    local state = get_aim_state(joystick)
+    update_axis_state(joystick, state, axis_count)
+
+    local move_blocked = {}
+    move_blocked[raw_pad.move[1]] = true
+    move_blocked[raw_pad.move[2]] = true
+
+    local reserved = get_mapped_axis_set(joystick, RESERVED_AIM_AXES)
+    for axis, _ in pairs(state.proven_analog) do
+        reserved[axis] = nil
+    end
+    for axis, _ in pairs(move_blocked) do
+        reserved[axis] = true
+    end
+
+    -- 1. Mapeamento oficial do gamepad (quando ambos os eixos descansam perto de 0)
+    if joystick:isGamepad() then
+        local rx_type, rx_axis = joystick:getGamepadMapping('rightx')
+        local ry_type, ry_axis = joystick:getGamepadMapping('righty')
+        if rx_type == 'axis' and ry_type == 'axis' and rx_axis and ry_axis
+            and rx_axis ~= ry_axis
+            and rx_axis <= axis_count and ry_axis <= axis_count
+            and state.centered[rx_axis] and state.centered[ry_axis] then
+            local gx, gy = joystick:getGamepadAxis('rightx'), joystick:getGamepadAxis('righty')
+            if math.abs(gx) > MOVE_DEADZONE or math.abs(gy) > MOVE_DEADZONE then
+                state.preferred_pair = {rx_axis, ry_axis}
+                return gx, gy
+            end
+        end
+    end
+
+    local pairs_to_check = {}
+    if state.preferred_pair then
+        pairs_to_check[#pairs_to_check + 1] = state.preferred_pair
+    end
+    for _, pair in ipairs(raw_pad.aim_fallbacks or {raw_pad.aim}) do
+        pairs_to_check[#pairs_to_check + 1] = pair
+    end
+
+    -- 2. Pares conhecidos: primeiro exige os dois eixos ativos (evita pegar gatilho vizinho em 0)
+    for _, pair in ipairs(pairs_to_check) do
+        local vx, vy, both = read_pair_if_valid(joystick, state, pair[1], pair[2], axis_count, reserved, true, false)
+        if vx then
+            if both then state.preferred_pair = {pair[1], pair[2]} end
+            return vx, vy
+        end
+    end
+
+    -- 3. Qualquer par livre fora de movimento/gatilhos com os dois eixos ativos
+    local active_free = {}
+    for axis = 1, axis_count do
+        if not reserved[axis] and state.centered[axis] and is_axis_active(joystick, state, axis) then
+            active_free[#active_free + 1] = axis
+        end
+    end
+    if #active_free >= 2 then
+        local ax, ay = active_free[1], active_free[2]
+        state.preferred_pair = {ax, ay}
+        return joystick:getAxis(ax), joystick:getAxis(ay)
+    end
+
+    -- 4. Pares conhecidos com apenas um eixo ativo (movimento puramente horizontal ou vertical)
+    for _, pair in ipairs(pairs_to_check) do
+        local vx, vy = read_pair_if_valid(joystick, state, pair[1], pair[2], axis_count, reserved, false, false)
+        if vx then
+            return vx, vy
+        end
+    end
+
+    -- 5. Eixo livre único fora dos pares padrão (empurrado puramente em um eixo)
+    if #active_free == 1 then
+        local active = active_free[1]
+        local partner = nil
+        for _, delta in ipairs({1, -1}) do
+            local candidate = active + delta
+            if candidate >= 1 and candidate <= axis_count
+                and not reserved[candidate] and state.centered[candidate] then
+                partner = candidate
+                break
+            end
+        end
+        if not partner then
+            for axis = 1, axis_count do
+                if axis ~= active and not reserved[axis] and state.centered[axis] then
+                    partner = axis
+                    break
+                end
+            end
+        end
+        if partner then
+            local ax, ay = math.min(active, partner), math.max(active, partner)
+            return joystick:getAxis(ax), joystick:getAxis(ay)
+        end
+    end
+
+    -- 6. Último recurso: se o SDL rotulou o analógico direito como trigger*, movimento negativo prova que é analógico
+    for _, pair in ipairs(pairs_to_check) do
+        local vx, vy = read_pair_if_valid(joystick, state, pair[1], pair[2], axis_count, move_blocked, false, true)
+        if vx then
+            state.preferred_pair = {pair[1], pair[2]}
+            state.proven_analog[pair[1]] = true
+            state.proven_analog[pair[2]] = true
+            return vx, vy
+        end
+    end
+
+    return 0, 0
+end
+
+local function read_move_fallback(joystick, raw_pad)
+    local ax, ay = raw_pad.move[1], raw_pad.move[2]
+    local axis_count = joystick:getAxisCount()
+    if axis_count >= ax and axis_count >= ay then
+        return joystick:getAxis(ax), joystick:getAxis(ay)
+    end
+    return 0, 0
+end
+
+local function read_aim_fallback(joystick, raw_pad)
+    local ax, ay = raw_pad.aim[1], raw_pad.aim[2]
+    local axis_count = joystick:getAxisCount()
+    if axis_count >= ax and axis_count >= ay then
+        return joystick:getAxis(ax), joystick:getAxis(ay)
+    end
+    return 0, 0
+end
+
+local function read_axes(joystick, axes, is_aim)
+    local pad = profile.pad
+    if pad.raw_fallback and is_aim then
+        return read_dynamic_aim(joystick, pad.raw_fallback)
+    end
+
+    if uses_gamepad_api(joystick) then
+        if pad.raw_fallback then
+            return read_move_fallback(joystick, pad.raw_fallback)
+        end
         return joystick:getGamepadAxis(axes[1]), joystick:getGamepadAxis(axes[2])
     end
-    return joystick:getAxis(axes[1]), joystick:getAxis(axes[2])
+
+    local raw_pad = (pad.kind == 'gamepad' and pad.raw_fallback) or pad
+    if is_aim then
+        return read_aim_fallback(joystick, raw_pad)
+    end
+    return read_move_fallback(joystick, raw_pad)
 end
 
 local function is_control_down(joystick, control)
@@ -244,19 +607,34 @@ local function is_control_down(joystick, control)
     if not joystick then return false end
 
     local pad = profile.pad
-    local buttons = pad.buttons[control]
-    if buttons then
-        for _, button in ipairs(buttons) do
-            if pad.kind == 'gamepad' then
+    if uses_gamepad_api(joystick) then
+        local buttons = pad.buttons[control]
+        if buttons then
+            for _, button in ipairs(buttons) do
                 if joystick:isGamepadDown(button) then return true end
-            elseif joystick:isDown(button) then
-                return true
+            end
+        end
+        -- D-Pad sem mapeamento de gamepad ainda chega como botão cru
+        if pad.raw_fallback then
+            local raw_buttons = pad.raw_fallback.buttons[control]
+            if raw_buttons then
+                for _, button in ipairs(raw_buttons) do
+                    if joystick:isDown(button) then return true end
+                end
+            end
+        end
+    elseif pad.raw_fallback or pad.kind ~= 'gamepad' then
+        local raw_pad = (pad.kind == 'gamepad' and pad.raw_fallback) or pad
+        local buttons = raw_pad.buttons[control]
+        if buttons then
+            for _, button in ipairs(buttons) do
+                if joystick:isDown(button) then return true end
             end
         end
     end
 
     local hat_values = HAT_DIRECTIONS[control]
-    if pad.use_hat and hat_values and joystick:getHatCount() > 0 then
+    if hat_values and should_read_hat(joystick) then
         return hat_values[joystick:getHat(1)] == true
     end
 
@@ -299,7 +677,8 @@ local input = {
     active_touch = nil,
     fire_touch_id = nil,
     pause_touch_id = nil,
-    menu_touch = nil
+    menu_touch = nil,
+    trigger_fire_active = false
 }
 
 -- Função para verificar movimento do direcional analógico esquerdo
@@ -362,8 +741,8 @@ end
 
 -- Função para verificar o D-Pad quando o aparelho o reporta como hat
 function input:check_hat(joystick)
-    -- Perfis de gamepad já recebem o D-Pad como botão; ler o hat duplicaria a navegação
-    if not profile.pad.use_hat or joystick:getHatCount() == 0 then return end
+    -- Perfis de gamepad com D-Pad mapeado já recebem como botão; ler o hat duplicaria a navegação
+    if not should_read_hat(joystick) then return end
 
     local hat = joystick:getHat(1)
     local previous = self.hat_last or 'c'
@@ -393,6 +772,33 @@ function input:check_hat(joystick)
 
     if fired then
         self.analog_cooldown = self.analog_cooldown_duration
+    end
+end
+
+function input:check_trigger_fire(joystick)
+    local triggers = profile.pad and profile.pad.trigger_fire
+    if not triggers then return end
+
+    local max_value = 0
+    if joystick and uses_gamepad_api(joystick) then
+        for _, axis in ipairs(triggers) do
+            if has_axis_mapping(joystick, axis) then
+                local value = joystick:getGamepadAxis(axis)
+                if value > max_value then
+                    max_value = value
+                end
+            end
+        end
+    end
+
+    if not self.trigger_fire_active and max_value >= TRIGGER_FIRE_THRESHOLD then
+        if self.callbacks.fire_start then
+            self.trigger_fire_active = true
+            self:execute_callback('fire_start')
+        end
+    elseif self.trigger_fire_active and max_value <= TRIGGER_FIRE_RELEASE_THRESHOLD then
+        self.trigger_fire_active = false
+        self:execute_callback('fire_end')
     end
 end
 
@@ -436,7 +842,7 @@ end
 -- Função para limpar todos os callbacks
 function input:clear_callbacks()
     -- Solta o tiro antes de apagar o callback, senão a carga fica presa ao pausar
-    if self.fire_touch_id then
+    if self.fire_touch_id or self.trigger_fire_active then
         self:execute_callback('fire_end')
     end
     for action, _ in pairs(self.callbacks) do
@@ -445,6 +851,7 @@ function input:clear_callbacks()
     self.fire_touch_id = nil
     self.pause_touch_id = nil
     self.menu_touch = nil
+    self.trigger_fire_active = false
 end
 
 -- Direção de navegação atualmente pressionada, em {-1, 0, 1}. Digital tem prioridade sobre o analógico.
@@ -533,7 +940,7 @@ end
 function input:get_aim_vector(origin_x, origin_y)
     local joystick = get_pad()
     if joystick then
-        local right_x, right_y = read_axes(joystick, profile.pad.aim)
+        local right_x, right_y = read_axes(joystick, profile.pad.aim, true)
         if math.abs(right_x) > MOVE_DEADZONE or math.abs(right_y) > MOVE_DEADZONE then
             return right_x, right_y
         end
@@ -600,6 +1007,7 @@ function input:update(dt)
     else
         self.hat_last = 'c'
     end
+    self:check_trigger_fire(joystick)
     self:update_menu_repeat(dt)
     self:check_trigger_stick()
 end
@@ -621,12 +1029,31 @@ function input:keyreleased(key)
     self:dispatch(profile.keyboard, key, RELEASE_ACTIONS)
 end
 
-function input:joystickpressed(_, button)
-    self:dispatch(pad_bindings('joystick'), button, PRESS_ACTIONS)
+function input:dispatch_joystick_fallback(joystick, button, actions)
+    local pad = profile.pad
+    if not pad or not pad.raw_fallback then return end
+    if not is_real_joystick(joystick) then return end
+    -- Evita duplo disparo para botões já tratados pela API de gamepad
+    if joystick:isGamepad() and is_raw_button_mapped(joystick, button) then return end
+    self:dispatch(pad.raw_fallback.buttons, button, actions)
 end
 
-function input:joystickreleased(_, button)
-    self:dispatch(pad_bindings('joystick'), button, RELEASE_ACTIONS)
+function input:joystickpressed(joystick, button)
+    local bindings = pad_bindings('joystick')
+    if bindings then
+        self:dispatch(bindings, button, PRESS_ACTIONS)
+        return
+    end
+    self:dispatch_joystick_fallback(joystick, button, PRESS_ACTIONS)
+end
+
+function input:joystickreleased(joystick, button)
+    local bindings = pad_bindings('joystick')
+    if bindings then
+        self:dispatch(bindings, button, RELEASE_ACTIONS)
+        return
+    end
+    self:dispatch_joystick_fallback(joystick, button, RELEASE_ACTIONS)
 end
 
 function input:gamepadpressed(_, button)

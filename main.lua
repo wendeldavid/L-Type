@@ -82,8 +82,26 @@ function love.draw()
     if love.joystick.getJoystickCount() > 0 then
         for i = 1, love.joystick.getJoystickCount() do
             local joystick = love.joystick.getJoysticks()[i]
-            love.graphics.print(joystick:getName() .. " - " .. "Vibration: " .. tostring(joystick:isVibrationSupported()), 10, joystick_print_index)
+            local info = joystick:getName()
+                .. " - Gamepad: " .. tostring(joystick:isGamepad())
+                .. " - A/B/H: " .. joystick:getAxisCount() .. "/" .. joystick:getButtonCount() .. "/" .. joystick:getHatCount()
+                .. " - Vibration: " .. tostring(joystick:isVibrationSupported())
+            love.graphics.print(info, 10, joystick_print_index)
             joystick_print_index = joystick_print_index + 20
+            local axes_text = "Axes:"
+            for axis = 1, joystick:getAxisCount() do
+                axes_text = axes_text .. string.format(" %d=%.2f", axis, joystick:getAxis(axis))
+            end
+            love.graphics.print(axes_text, 10, joystick_print_index)
+            joystick_print_index = joystick_print_index + 20
+            if joystick:isGamepad() then
+                local rx_t, rx_i = joystick:getGamepadMapping('rightx')
+                local ry_t, ry_i = joystick:getGamepadMapping('righty')
+                local map_text = "Map RX/RY: " .. tostring(rx_t) .. ":" .. tostring(rx_i)
+                    .. " / " .. tostring(ry_t) .. ":" .. tostring(ry_i)
+                love.graphics.print(map_text, 10, joystick_print_index)
+                joystick_print_index = joystick_print_index + 20
+            end
         end
         love.graphics.print("pressed: " .. (gp.button or "none"), 10, 60)
     else
